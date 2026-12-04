@@ -42,6 +42,33 @@ class LocalChapterDownloadTest {
             db.close()
         }
     }
+    @Test fun `foreground transfer propagates failure and resumes without downloading valid pages again`(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        val server = okhttp3.mockwebserver.MockWebServer().apply { start() }
+        val id = "foreground-retry-${java.util.UUID.randomUUID()}"
+        val manager = ChapterDownloadManager(context, db.downloadDao())
+        val manga = MangaModel("book:$id", id, "Teste", "", sourceId = "test")
+        val chapter = ChapterModel(id, "Capítulo 1", "chapter:$id")
+        val urls = (0..1).map { server.url("/page-$it").toString() }
+        val bytes = image()
+        try {
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(bytes)))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setResponseCode(503))
+            val failure = try {
+                manager.downloadChapter(manga, chapter, urls, propagateFailures = true)
+                null
+            } catch (error: java.io.IOException) { error }
+            assertNotNull(failure)
+            assertTrue(com.example.data.download.shouldRetryDownload(failure!!, 0))
+            assertEquals(1, db.downloadDao().getDownloadSync(id)!!.downloadedPagesCount)
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(bytes)))
+            assertTrue(manager.downloadChapter(manga, chapter, urls, propagateFailures = true))
+            assertEquals(3, server.requestCount)
+            assertEquals(2, manager.getDownloadedPages(id).size)
+        } finally { manager.deleteDownload(id); server.shutdown(); db.close() }
+    }
+
     private fun image(): ByteArray = java.io.ByteArrayOutputStream().use { out ->
         val bitmap = android.graphics.Bitmap.createBitmap(3, 4, android.graphics.Bitmap.Config.ARGB_8888)
         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)

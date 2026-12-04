@@ -10,6 +10,12 @@ import com.example.data.repository.MangaRepository
 import com.example.source.ChapterModel
 import com.example.source.MangaModel
 import com.example.data.local.DownloadEntity
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
@@ -88,34 +94,51 @@ class ChapterDownloadWorker(
 
         val dao = db.downloadDao()
         dao.markEnqueued(DownloadWorkHelper.record(manga, chapter))
-        return DownloadWorkHelper.activeDownloads.withPermit { try {
-            if (downloadManager.getDownloadedPages(chapterId).isNotEmpty()) return@withPermit Result.success()
-            dao.markPreparing(DownloadWorkHelper.record(manga, chapter))
-            val pages = repository.getPages(chapterUrl, chapterId, sourceId)
-            if (pages.isNotEmpty()) {
-                if (downloadManager.downloadChapter(manga, chapter, pages)) Result.success() else Result.failure()
-            } else {
-                val retry = runAttemptCount < 2
-                dao.markStateIfPresent(chapterId, if (retry) DownloadEntity.STATE_RETRYING else DownloadEntity.STATE_FAILED)
-                if (retry) Result.retry() else Result.failure()
+        try {
+            return coroutineScope {
+                // Promote before waiting for a transfer slot, including metadata/PDF preparation.
+                setForeground(DownloadNotifications.foregroundInfo(applicationContext, id,
+                    dao.getDownloadSync(chapterId) ?: DownloadWorkHelper.record(manga, chapter)))
+                DownloadWorkHelper.activeDownloads.withPermit {
+                    val notifications = launch {
+                        dao.getDownload(chapterId).filterNotNull()
+                            .distinctUntilChangedBy { Triple(it.downloadState, it.downloadedPagesCount, it.totalPages) }
+                            .collect { setForeground(DownloadNotifications.foregroundInfo(applicationContext, id, it)) }
+                    }
+                    try {
+                        if (downloadManager.getDownloadedPages(chapterId).isNotEmpty()) return@withPermit Result.success()
+                        dao.markPreparing(DownloadWorkHelper.record(manga, chapter))
+                        val pages = repository.getPages(chapterUrl, chapterId, sourceId)
+                        if (pages.isEmpty()) throw java.io.IOException("A fonte não disponibilizou as páginas.")
+                        if (!downloadManager.downloadChapter(manga, chapter, pages, propagateFailures = true))
+                            throw java.io.IOException("Não foi possível concluir o capítulo.")
+                        Result.success()
+                    } finally { notifications.cancelAndJoin() }
+                }
             }
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
             withContext(NonCancellable) { dao.markStateIfPresent(chapterId, DownloadEntity.STATE_QUEUED) }
-            throw e
-        } catch (e: Exception) {
-            e.printStackTrace()
-            val denied = generateSequence<Throwable>(e) { it.cause }.take(16).any {
-                it is retrofit2.HttpException && it.code() in listOf(403, 429)
-            }
-            val retry = !denied && runAttemptCount < 2
+            throw cancelled
+        } catch (error: Exception) {
+            android.util.Log.w("ChapterDownload", "Falha ao baixar capítulo", error)
+            val retry = shouldRetryDownload(error, runAttemptCount)
             dao.markStateIfPresent(chapterId, if (retry) DownloadEntity.STATE_RETRYING else DownloadEntity.STATE_FAILED)
-            if (retry) Result.retry() else Result.failure()
+            return if (retry) Result.retry() else Result.failure()
         } finally {
             withContext(NonCancellable) {
                 val unfinished = dao.getDownloadSync(chapterId)
                 if (unfinished?.downloadState in setOf(DownloadEntity.STATE_PREPARING, DownloadEntity.STATE_DOWNLOADING))
                     dao.markStateIfPresent(chapterId, DownloadEntity.STATE_FAILED)
             }
-        } }
+        }
     }
+}
+
+internal fun shouldRetryDownload(error: Throwable, attempt: Int): Boolean {
+    val denied = generateSequence(error) { it.cause }.take(16).any {
+        (it is retrofit2.HttpException && it.code() in listOf(403, 429)) ||
+            (it is ChapterDownloadManager.PageHttpFailure && it.code in listOf(403, 429)) ||
+            it is java.security.cert.CertificateException || it is javax.net.ssl.SSLPeerUnverifiedException
+    }
+    return !denied && attempt < 2
 }

@@ -1,5 +1,14 @@
 package com.example.ui
 
+import kotlinx.coroutines.flow.first
+import android.Manifest
+import android.os.Build
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import com.example.source.ChapterModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -79,9 +88,22 @@ object MangaDestinations {
 @Composable
 fun MangaApp(
     mangaViewModel: MangaViewModel,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
+    openDownloadsRequest: Long = 0L
 ) {
     val navController = rememberNavController()
+    val downloadContext = LocalContext.current
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun enqueueDownload(manga: MangaModel, chapters: List<ChapterModel>) {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionRequested &&
+            ContextCompat.checkSelfPermission(downloadContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionRequested = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        mangaViewModel.downloadMultipleChaptersWorkManager(downloadContext.applicationContext, manga, chapters)
+    }
+
 
     val homeState by mangaViewModel.homeUiState.collectAsStateWithLifecycle()
     val browseState by mangaViewModel.browseUiState.collectAsStateWithLifecycle()
@@ -97,6 +119,18 @@ fun MangaApp(
     val downloadTotals = downloadCounts(downloads)
     var requestedLibraryTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var navigatedToDownloadsFromDetail by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openDownloadsRequest) {
+        if (openDownloadsRequest != 0L) {
+            // A cold notification launch can arrive before NavHost attaches its graph.
+            navController.currentBackStackEntryFlow.first()
+            requestedLibraryTab = 3
+            navigatedToDownloadsFromDetail = false
+            navController.navigate(MangaDestinations.LIBRARY) {
+                popUpTo(MangaDestinations.BROWSE) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
     val bookmarks by mangaViewModel.bookmarks.collectAsStateWithLifecycle()
     val stats by mangaViewModel.readingStats.collectAsStateWithLifecycle()
     val selectedLanguage by mangaViewModel.selectedLanguage.collectAsStateWithLifecycle()
@@ -329,7 +363,7 @@ fun MangaApp(
                     onRequestedTabConsumed = { requestedLibraryTab = null },
                     isEnqueueingDownloads = downloadQueue.isEnqueueing,
                     downloadQueueError = downloadQueue.error,
-                    onRetryDownload = { manga, chapter -> mangaViewModel.downloadMultipleChaptersWorkManager(context, manga, listOf(chapter)) },
+                    onRetryDownload = { manga, chapter -> enqueueDownload(manga, listOf(chapter)) },
                     favorites = favorites,
                     history = history,
                     downloads = downloads,
@@ -437,11 +471,11 @@ fun MangaApp(
                     },
                     onDownloadChapter = { chapter ->
                         val manga = detailState.manga ?: return@MangaDetailScreen
-                        mangaViewModel.downloadMultipleChaptersWorkManager(context, manga, listOf(chapter))
+                        enqueueDownload(manga, listOf(chapter))
                     },
                     onDownloadMultipleChapters = { chapters ->
                         val manga = detailState.manga ?: return@MangaDetailScreen
-                        mangaViewModel.downloadMultipleChaptersWorkManager(context, manga, chapters)
+                        enqueueDownload(manga, chapters)
                     },
                     onDeleteDownload = { chapterId ->
                         mangaViewModel.deleteDownload(chapterId, context)

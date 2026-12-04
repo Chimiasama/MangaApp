@@ -32,7 +32,8 @@ class ChapterDownloadManager(
     suspend fun downloadChapter(
         manga: MangaModel,
         chapter: ChapterModel,
-        pageUrls: List<String>
+        pageUrls: List<String>,
+        propagateFailures: Boolean = false
     ) = withContext(Dispatchers.IO) {
         if (pageUrls.isEmpty()) return@withContext false
 
@@ -108,7 +109,7 @@ class ChapterDownloadManager(
                 totalPages = totalPages,
                 localPath = chapterDir.absolutePath
             )
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is kotlinx.coroutines.CancellationException || propagateFailures) throw e
             false
         }
     }
@@ -127,7 +128,7 @@ class ChapterDownloadManager(
         files.map { it.toURI().toString() }
     }
 
-    private class PageHttpFailure(val code: Int) : java.io.IOException("Servidor da página respondeu HTTP $code")
+    internal class PageHttpFailure(val code: Int) : java.io.IOException("Servidor da página respondeu HTTP $code")
 
     private suspend fun downloadRemotePage(original: String, target: File) {
         try {
@@ -136,7 +137,7 @@ class ChapterDownloadManager(
         } catch (primary: java.io.IOException) {
             val registry = com.example.data.network.MangaDexPages.registry
             val isMangaDex = original.contains("mangadex") || registry.contains(original)
-            if (!isMangaDex || certificateFailure(primary)) throw primary
+            if (!isMangaDex || certificateFailure(primary) || (primary is PageHttpFailure && primary.code in listOf(403, 429))) throw primary
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
 
             val alternatives = buildList {
@@ -159,7 +160,7 @@ class ChapterDownloadManager(
                     fetchImage(alternative, target)
                     return
                 } catch (error: java.io.IOException) {
-                    if (certificateFailure(error)) throw error
+                    if (certificateFailure(error) || (error is PageHttpFailure && error.code in listOf(403, 429))) throw error
                     last = error
                 }
             }

@@ -70,3 +70,48 @@ Validação final: assembleDebug e a suíte completa de 226 testes passaram.
 Depois da proteção para excluir registros sem diretório de páginas, assembleDebug
 foi repetido com os testes de fila e de integridade/retomada de capítulos locais,
 também sem falhas. O caminho de conexão MangaDex validado anteriormente não mudou.
+
+## Serviço de transferência — versão 1.2.0
+
+Os workers agora entram em primeiro plano **antes** da resolução de páginas/PDFs e
+antes de esperar uma das duas vagas de transferência. O serviço do WorkManager tem
+tipo `dataSync`, as permissões correspondentes e notificações silenciosas por
+capítulo, com fila, preparação e progresso real. O Android pode agrupá-las. Tocar na
+notificação abre Biblioteca → Downloads, inclusive com o app já aberto.
+
+No Android 13 ou mais recente, a permissão de notificações é solicitada ao iniciar
+um download. Negá-la não bloqueia o trabalho: o acompanhamento continua na biblioteca
+e o sistema pode mostrar a transferência na área de apps ativos em vez da gaveta.
+A permissão não é solicitada na inicialização do aplicativo.
+
+O enfileiramento de um lote e o cancelamento/exclusão usam um escopo da aplicação e
+um mutex compartilhado. Destruir a tela/ViewModel que aguardava a operação não
+interrompe o restante do lote nem libera uma exclusão no meio do enfileiramento.
+A fila efetiva continua persistida no WorkManager e os arquivos no armazenamento do
+app. Reabrir a interface não reinicia nem duplica downloads ativos.
+
+Falhas temporárias de páginas também podem retornar `retry` ao WorkManager, até duas
+novas tentativas, aproveitando arquivos já válidos. HTTP 403/429 e certificados
+inválidos não provocam novas tentativas. A validação de imagem e o arquivo temporário
+`.part` permanecem, para evitar capítulos incompletos apresentados como concluídos.
+
+WorkManager foi atualizado para 2.12.0, compatível com o compileSdk existente e com
+tratamento dos limites de tempo de serviços dos Androids recentes. O serviço não
+burla limites do sistema: force-stop, restrições do fabricante e cotas de trabalho
+podem interromper/adiar transferências. Voltar à home ou trocar de aplicativo não é
+um pedido de cancelamento. O progresso e a fila sobrevivem às interrupções geridas
+pelo WorkManager; o comportamento de firmware Samsung não é reproduzido por testes
+Robolectric.
+
+Verificação manual: iniciar um capítulo e um lote, voltar para Explorar, abrir outro
+app e apagar a tela por alguns minutos; conferir a notificação e o aumento de páginas
+em Biblioteca → Downloads. Tocar na notificação com o app aberto/fechado deve abrir a
+fila. Negar notificações deve manter os downloads; excluir um capítulo deve cancelar
+somente esse pedido. Depois de uma queda real de rede, conferir retomada e integridade
+das páginas baixadas.
+
+Validação da 1.2.0: APK compilado e Android Lint sem erros. Os testes de downloads,
+notificação, navegação fria/aberta, fila e reparação de páginas foram executados
+com sucesso. O teste novo de cancelamento do chamador confirma que o lote segue
+no escopo da aplicação. A promoção para `dataSync` ocorre antes da preparação do PDF.
+Os testes usam Robolectric e respostas locais, sem teste físico de tela apagada.

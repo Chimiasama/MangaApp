@@ -1,5 +1,9 @@
 package com.example
 
+import android.content.Intent
+import com.example.data.download.DownloadNotifications
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +27,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 
 class MainActivity : ComponentActivity() {
+    private var openDownloadsRequest by mutableLongStateOf(0L)
+
+    private fun consumeDownloadIntent(intent: Intent) {
+        if (intent.getBooleanExtra(DownloadNotifications.EXTRA_OPEN_DOWNLOADS, false)) {
+            intent.removeExtra(DownloadNotifications.EXTRA_OPEN_DOWNLOADS)
+            openDownloadsRequest++
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeDownloadIntent(intent)
+    }
+
 
     private val mangaRepository: MangaRepository by lazy {
         val db = AppDatabase.getDatabase(applicationContext)
@@ -70,6 +89,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        consumeDownloadIntent(intent)
 
         // Configure Coil Disk & Memory Image Caching for Manga Pages and Covers
         val customImageLoader = ImageCacheConfig.setupCoilImageLoader(applicationContext)
@@ -81,7 +101,8 @@ class MainActivity : ComponentActivity() {
             MangaReaderTheme(themeMode = settingsUiState.themeMode) {
                 MangaApp(
                     mangaViewModel = mangaViewModel,
-                    settingsViewModel = settingsViewModel
+                    settingsViewModel = settingsViewModel,
+                    openDownloadsRequest = openDownloadsRequest
                 )
             }
         }

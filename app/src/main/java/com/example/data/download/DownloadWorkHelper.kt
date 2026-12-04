@@ -10,6 +10,11 @@ import androidx.work.await
 import com.example.data.local.AppDatabase
 import com.example.data.local.DownloadDao
 import com.example.data.local.DownloadEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
@@ -17,6 +22,13 @@ import com.example.source.ChapterModel
 import com.example.source.MangaModel
 
 object DownloadWorkHelper {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queueLock = Mutex()
+
+    /** Persist the whole batch even if the Activity/ViewModel awaiting it is destroyed. */
+    internal suspend fun <T> runQueueOperation(block: suspend () -> T): T =
+        applicationScope.async { queueLock.withLock { block() } }.await()
+
     internal val activeDownloads = Semaphore(2)
     const val DOWNLOADS_TAG = "chapter_downloads"
     fun workName(chapterId: String) = "download_chapter_$chapterId"
@@ -30,8 +42,8 @@ object DownloadWorkHelper {
         manga: MangaModel,
         chapters: List<ChapterModel>,
         dao: DownloadDao = AppDatabase.getDatabase(context).downloadDao()
-    ): Int = withContext(Dispatchers.IO) {
-        if (chapters.isEmpty()) return@withContext 0
+    ): Int = runQueueOperation {
+        if (chapters.isEmpty()) return@runQueueOperation 0
 
         val workManager = WorkManager.getInstance(context)
         val constraints = Constraints.Builder()
@@ -65,6 +77,11 @@ object DownloadWorkHelper {
             }
         }
         return queued
+    }
+
+    suspend fun cancelAndDelete(context: Context?, chapterId: String, delete: suspend () -> Unit) = runQueueOperation {
+        if (context != null) cancel(context, chapterId)
+        delete()
     }
 
     suspend fun cancel(context: Context, chapterId: String) {

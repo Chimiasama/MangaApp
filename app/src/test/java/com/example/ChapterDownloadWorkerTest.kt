@@ -35,18 +35,19 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36], shadows = [WorkerPdfRendererShadow::class, WorkerPdfPageShadow::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChapterDownloadWorkerTest {
-    private fun parameters(data: Data, attempt: Int = 0): WorkerParameters {
+    private fun parameters(data: Data, attempt: Int = 0, onForeground: (ForegroundInfo) -> Unit = {}): WorkerParameters {
         val executor = java.util.concurrent.Executor { it.run() }
         return WorkerParameters(UUID.randomUUID(), data, listOf("test-download"), WorkerParameters.RuntimeExtras(),
-            attempt, 0, executor, WorkManagerTaskExecutor(executor), WorkerFactory.getDefaultWorkerFactory(),
+            attempt, 0, executor, Dispatchers.Default, WorkManagerTaskExecutor(executor), DefaultWorkerFactory,
             ProgressUpdater { _, _, _ -> ResolvableFuture.create<Void>().apply { set(null) } },
-            ForegroundUpdater { _, _, _ -> ResolvableFuture.create<Void>().apply { set(null) } })
+            ForegroundUpdater { _, _, info -> onForeground(info); ResolvableFuture.create<Void>().apply { set(null) } })
     }
 
     @Test fun `bulk worker exposes preparation then renders a real MangaDash PDF with application cache`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = AppDatabase.getDatabase(context)
         val server = MockWebServer().apply { start() }
+        val foreground = java.util.concurrent.CopyOnWriteArrayList<ForegroundInfo>()
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val id = "worker-${UUID.randomUUID()}"
@@ -61,9 +62,11 @@ class ChapterDownloadWorkerTest {
         }
         try {
             WorkerPdfRendererShadow.constructorCalls = 0
-            val worker = ChapterDownloadWorker(context, parameters(ChapterDownloadWorker.createInputData(manga, chapter)))
+            val worker = ChapterDownloadWorker(context, parameters(ChapterDownloadWorker.createInputData(manga, chapter), onForeground = { foreground += it }))
             val running = async(Dispatchers.Default) { worker.doWork() }
             assertTrue(withContext(Dispatchers.IO) { started.await(10, TimeUnit.SECONDS) })
+            assertTrue("O worker deve promover o serviço antes de consultar as páginas", foreground.isNotEmpty())
+            assertTrue(foreground.all { it.foregroundServiceType == android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC })
             val preparing = db.downloadDao().getDownloadSync(id)!!
             assertEquals(DownloadEntity.STATE_PREPARING, preparing.downloadState)
             assertEquals("PDF de teste", preparing.mangaTitle)

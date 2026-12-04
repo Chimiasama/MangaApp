@@ -803,8 +803,9 @@ class MangaViewModel(
     fun deleteDownload(chapterId: String, context: android.content.Context? = null) {
         viewModelScope.launch {
             downloadEnqueueLock.withLock {
-                if (context != null) com.example.data.download.DownloadWorkHelper.cancel(context.applicationContext, chapterId)
-                repository.deleteDownload(chapterId)
+                com.example.data.download.DownloadWorkHelper.cancelAndDelete(context?.applicationContext ?: repository.appContext, chapterId) {
+                    repository.deleteDownload(chapterId)
+                }
             }
         }
     }
