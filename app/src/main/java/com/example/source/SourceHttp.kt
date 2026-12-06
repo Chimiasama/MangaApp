@@ -19,6 +19,7 @@ object SourceHttp {
         chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
     }
     val client = OkHttpClient.Builder().addInterceptor(imageHeaders)
+        .addNetworkInterceptor(MangaDashSession.headers)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS).build()
 

@@ -32,6 +32,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".MangaDashVerificationActivity" android:exported="false" />
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:exported="false"

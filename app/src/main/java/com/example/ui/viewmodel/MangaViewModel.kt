@@ -104,6 +104,7 @@ data class ReaderUiState(
     val viewport: ReaderViewport? = null,
     val contentVersion: Long = 0,
     val pendingChapter: ChapterModel? = null,
+    val verificationUrl: String? = null,
     val errorMessage: String? = null,
     val nextChapterFirstPages: List<String> = emptyList(),
     val historyRevision: Long = 0
@@ -237,6 +238,10 @@ class MangaViewModel(
     // Room Flows
     val favorites: StateFlow<List<MangaEntity>> = repository.favorites
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val favoriteUpdates = (repository.appContext?.let { com.example.data.updates.FavoriteUpdatesStore(it).snapshots }
+        ?: kotlinx.coroutines.flow.flowOf(emptyMap<String, com.example.data.updates.FavoriteChapterSnapshot>()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val readingHistory: StateFlow<List<ProgressEntity>> = repository.readingProgress
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -617,7 +622,13 @@ class MangaViewModel(
                 _detailChapterLanguage.value = target
                 val chapters = repository.getAggregatedChapters(manga.title, manga.url, manga.sourceId, target)
                 ensureActive()
-                if (request == detailChapterRequest) _detailChapters.value = chapters
+                if (request == detailChapterRequest) {
+                    _detailChapters.value = chapters
+                    if (chapters.isNotEmpty()) repository.appContext?.let {
+                        com.example.data.updates.FavoriteUpdatesStore(it).clear(manga.url, target, seenIds = chapters.map { chapter -> chapter.id }.toSet())
+                        com.example.data.updates.FavoriteUpdateNotifications.dismiss(it, manga.url)
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -800,6 +811,25 @@ class MangaViewModel(
     private val _downloadQueueState = MutableStateFlow(DownloadQueueUiState())
     val downloadQueueState: StateFlow<DownloadQueueUiState> = _downloadQueueState
 
+    private val _isDeletingDownloads = MutableStateFlow(false)
+    val isDeletingDownloads: StateFlow<Boolean> = _isDeletingDownloads
+    private val _downloadDeletionError = MutableStateFlow<String?>(null)
+    val downloadDeletionError: StateFlow<String?> = _downloadDeletionError
+
+    fun deleteDownloads(chapterIds: List<String>, context: android.content.Context? = null) {
+        viewModelScope.launch {
+            downloadEnqueueLock.withLock {
+                _isDeletingDownloads.value = true
+                _downloadDeletionError.value = null
+                try {
+                    val failed = com.example.data.download.DownloadWorkHelper.cancelAndDeleteMany(context?.applicationContext ?: repository.appContext,
+                        chapterIds, repository::deleteDownload)
+                    if (failed.isNotEmpty()) _downloadDeletionError.value = "Não foi possível excluir ${failed.size} capítulo(s). Tente novamente."
+                } finally { _isDeletingDownloads.value = false }
+            }
+        }
+    }
+
     fun deleteDownload(chapterId: String, context: android.content.Context? = null) {
         viewModelScope.launch {
             downloadEnqueueLock.withLock {
@@ -859,7 +889,7 @@ class MangaViewModel(
             mangaUrl = manga.url, mangaTitle = manga.title, mangaCoverUrl = manga.coverUrl,
             sourceId = manga.sourceId, chaptersList = chaptersList
         )
-        _readerState.value = retained.copy(isLoading = true, pendingChapter = chapter, errorMessage = null)
+        _readerState.value = retained.copy(isLoading = true, pendingChapter = chapter, errorMessage = null, verificationUrl = null)
         readerJob = viewModelScope.launch {
             try {
                 if (previous.pages.isNotEmpty()) persistReaderSnapshot(previous)
@@ -903,7 +933,8 @@ class MangaViewModel(
             } catch (error: Exception) {
                 if (request == readerRequestId) _readerState.value = _readerState.value.copy(
                     isLoading = false, errorMessage = error.message ?: "Não foi possível carregar o capítulo.",
-                    pendingChapter = chapter
+                    pendingChapter = chapter,
+                    verificationUrl = (error as? com.example.source.SourceVerificationRequiredException)?.verificationUrl
                 )
             }
         }

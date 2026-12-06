@@ -99,6 +99,7 @@ import coil.compose.AsyncImage
 fun SettingsScreen(
     state: SettingsUiState,
     onSaveRulesJson: (String) -> Unit,
+    onFavoriteUpdateIntervalChanged: (Int) -> Unit = {},
     onThemeModeSelected: (String) -> Unit = {},
     onReaderModeSelected: (String) -> Unit = {},
     onReaderOrientationSelected: (String) -> Unit = {},
@@ -561,6 +562,17 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+        }
+        com.example.ui.components.DisclosureSection("Atualizações dos favoritos", "Avisos de novos capítulos") {
+            Text("Verifica os capítulos no idioma selecionado, com internet e bateria suficiente. Não mantém um serviço ativo. O Android pode adiar a consulta.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+            listOf(0 to "Desativado", 6 to "A cada 6 horas", 12 to "A cada 12 horas", 24 to "Uma vez por dia").forEach { (hours, label) ->
+                androidx.compose.material3.TextButton(onClick = { onFavoriteUpdateIntervalChanged(hours) }, modifier = Modifier.fillMaxWidth()) {
+                    Text((if (state.favoriteUpdateIntervalHours == hours) "✓ " else "") + label)
+                }
+            }
+            Text("Ao abrir o app, também verifica se passou pelo menos 1 hora. A primeira consulta registra os capítulos existentes; os avisos começam nas próximas atualizações. Sem permissão de notificação, os avisos ficam em Biblioteca → Favoritos.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
         }
         com.example.ui.components.DisclosureSection("Bateria", "Economia durante a leitura") {
             // Section: Economia de Bateria & Otimizações de Leitura

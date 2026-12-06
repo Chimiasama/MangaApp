@@ -44,6 +44,7 @@ data class SettingsUiState(
     val batterySaverDimPercent: Int = 0,
     val connectionDiagnosticsEnabled: Boolean = false,
     val homeSections: List<com.example.home.HomeSection> = com.example.home.HomeSections.defaults,
+    val favoriteUpdateIntervalHours: Int = 12,
     val nsfwEnabled: Boolean = false,
     val githubRepo: String = com.example.data.updater.AppUpdateManager.DEFAULT_REPO,
     val updateUiState: UpdateUiState = UpdateUiState.Idle
@@ -138,6 +139,7 @@ class SettingsViewModel(
             batterySaverEnabled = reader.batterySaverEnabled,
             batterySaverDimPercent = reader.batterySaverDimPercent
         )
+    }.combine(preferencesRepository.favoriteUpdateIntervalHours) { state, hours -> state.copy(favoriteUpdateIntervalHours = hours)
     }.combine(preferencesRepository.connectionDiagnosticsEnabled) { state, enabled ->
         state.copy(connectionDiagnosticsEnabled = enabled)
     }.combine(preferencesRepository.homeSections) { state, sections -> state.copy(homeSections = sections)
@@ -168,6 +170,16 @@ class SettingsViewModel(
                 }
             }.onFailure { error ->
                 _updateUiState.value = UpdateUiState.Error(error.message ?: "Falha ao verificar atualizações no GitHub.")
+            }
+        }
+    }
+
+    fun setFavoriteUpdateIntervalHours(hours: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setFavoriteUpdateIntervalHours(hours)
+            repository.appContext?.let {
+                com.example.data.updates.FavoriteUpdateWork.schedule(it, hours)
+                if (hours > 0) com.example.data.updates.FavoriteUpdateWork.onOpen(it)
             }
         }
     }

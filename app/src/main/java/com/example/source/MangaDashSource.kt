@@ -71,6 +71,7 @@ class MangaDashSource(
         if (!supportsLanguage(language)) return@withContext emptyList()
         val url = catalogUrl(query)
         val doc = Jsoup.parse(fetch(url), url)
+        if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
         val results = parseCatalog(doc).toMutableList()
         val nextLinks = doc.select(".pagination a[href], a.page-link[href], .page-item a[href]")
             .map { it.absUrl("href") }
@@ -94,6 +95,7 @@ class MangaDashSource(
         if (bounds.size != 2) return@withContext searchManga(query, language)
         val url = catalogUrl(query)
         val doc = Jsoup.parse(fetch(url), url)
+        if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
         val years = doc.select("#filterAno option").mapNotNull { it.attr("value").toIntOrNull() }
             .filter { it in bounds[0]..bounds[1] }.distinct()
         years.flatMap { year ->
@@ -112,6 +114,7 @@ class MangaDashSource(
         val candidates = if (bounds.size == 2) {
             val url = catalogUrl(query, genre = genreSlug)
             val doc = Jsoup.parse(fetch(url), url)
+            if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
             val years = doc.select("#filterAno option").mapNotNull { it.attr("value").toIntOrNull() }
                 .filter { it in bounds[0]..bounds[1] }.distinct()
             years.flatMap { year ->
@@ -122,6 +125,7 @@ class MangaDashSource(
         } else {
             val url = catalogUrl(query, genre = genreSlug)
             val doc = Jsoup.parse(fetch(url), url)
+            if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
             val all = parseCatalog(doc).toMutableList()
             val nextLinks = doc.select(".pagination a[href], a.page-link[href], .page-item a[href]")
                 .map { it.absUrl("href") }
@@ -158,6 +162,7 @@ class MangaDashSource(
     override suspend fun getMangaDetails(mangaUrl: String): MangaModel = withContext(Dispatchers.IO) {
         val url = currentUrl(mangaUrl)
         val doc = Jsoup.parse(fetch(url), url)
+        if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
         val title = doc.selectFirst("h1, .manga-title")?.text()?.trim()?.takeIf { it.isNotBlank() }
             ?: throw IOException("MangaDash não disponibilizou os detalhes desta obra.")
         MangaModel(url = url, id = "$id:${url.toHttpUrl().encodedPath}", title = title, sourceId = id,
@@ -183,6 +188,7 @@ class MangaDashSource(
         if (!supportsLanguage(language)) return@withContext emptyList()
         val url = currentUrl(mangaUrl)
         val doc = Jsoup.parse(fetch(url), url)
+        if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
         val rows = doc.select("a.chapter-row, a.chapter-link").distinctBy { it.absUrl("href") }
         rows.mapNotNull { row ->
             val href = row.absUrl("href").takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -199,6 +205,7 @@ class MangaDashSource(
     override suspend fun getPages(chapterUrl: String): List<String> = withContext(Dispatchers.IO) {
         val url = currentUrl(chapterUrl)
         val doc = Jsoup.parse(fetch(url), url)
+        if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
         val direct = doc.select("img.page-img, .reader-images img").map {
             it.absUrl("data-src").ifBlank { it.absUrl("src") }
         }.filter { it.isNotBlank() }

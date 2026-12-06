@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.ensureActive
 
 class ChapterDownloadWorker(
     appContext: Context,
@@ -51,6 +53,14 @@ class ChapterDownloadWorker(
     }
 
     override suspend fun doWork(): Result {
+        val chapterId = inputData.getString(KEY_CHAPTER_ID) ?: return Result.failure()
+        return DownloadWorkHelper.chapterLock(chapterId).withLock {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            download()
+        }
+    }
+
+    private suspend fun download(): Result {
         val mangaUrl = inputData.getString(KEY_MANGA_URL) ?: return Result.failure()
         val mangaTitle = inputData.getString(KEY_MANGA_TITLE) ?: ""
         val mangaCoverUrl = inputData.getString(KEY_MANGA_COVER_URL) ?: ""
@@ -138,6 +148,7 @@ internal fun shouldRetryDownload(error: Throwable, attempt: Int): Boolean {
     val denied = generateSequence(error) { it.cause }.take(16).any {
         (it is retrofit2.HttpException && it.code() in listOf(403, 429)) ||
             (it is ChapterDownloadManager.PageHttpFailure && it.code in listOf(403, 429)) ||
+            it is com.example.source.SourceVerificationRequiredException ||
             it is java.security.cert.CertificateException || it is javax.net.ssl.SSLPeerUnverifiedException
     }
     return !denied && attempt < 2

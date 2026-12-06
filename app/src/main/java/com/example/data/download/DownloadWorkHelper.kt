@@ -29,6 +29,24 @@ object DownloadWorkHelper {
     internal suspend fun <T> runQueueOperation(block: suspend () -> T): T =
         applicationScope.async { queueLock.withLock { block() } }.await()
 
+    private val chapterLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    internal fun chapterLock(id: String) = chapterLocks.getOrPut(id) { Mutex() }
+
+    suspend fun cancelAndDeleteMany(context: Context?, chapterIds: List<String>, delete: suspend (String) -> Unit): List<String> = runQueueOperation {
+        val failed = mutableListOf<String>()
+        for (id in chapterIds.distinct()) {
+            try {
+                if (context != null) cancel(context, id)
+                chapterLock(id).withLock { delete(id) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                android.util.Log.w("ChapterDownloads", "Falha ao excluir capítulo", error)
+                failed += id
+            }
+        }
+        failed
+    }
+
     internal val activeDownloads = Semaphore(2)
     const val DOWNLOADS_TAG = "chapter_downloads"
     fun workName(chapterId: String) = "download_chapter_$chapterId"
@@ -81,7 +99,7 @@ object DownloadWorkHelper {
 
     suspend fun cancelAndDelete(context: Context?, chapterId: String, delete: suspend () -> Unit) = runQueueOperation {
         if (context != null) cancel(context, chapterId)
-        delete()
+        chapterLock(chapterId).withLock { delete() }
     }
 
     suspend fun cancel(context: Context, chapterId: String) {

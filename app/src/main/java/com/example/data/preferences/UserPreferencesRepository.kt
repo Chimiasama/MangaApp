@@ -21,6 +21,15 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 class UserPreferencesRepository(private val context: Context) {
 
+    private val favoriteCheckHours = intPreferencesKey("favorite_update_interval_hours")
+    val favoriteUpdateIntervalHours: Flow<Int> = context.dataStore.data.map {
+        (it[favoriteCheckHours] ?: 12).takeIf { hours -> hours in setOf(0, 6, 12, 24) } ?: 12
+    }.distinctUntilChanged()
+    suspend fun setFavoriteUpdateIntervalHours(hours: Int) {
+        require(hours in setOf(0, 6, 12, 24))
+        context.dataStore.edit { it[favoriteCheckHours] = hours }
+    }
+
     private val steppedZoom = booleanPreferencesKey("reader_stepped_zoom")
     private val controlsTimeout = intPreferencesKey("reader_controls_timeout")
     private val readerBarSize = stringPreferencesKey("reader_bar_size")

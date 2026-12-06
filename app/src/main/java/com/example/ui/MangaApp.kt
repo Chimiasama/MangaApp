@@ -89,18 +89,25 @@ object MangaDestinations {
 fun MangaApp(
     mangaViewModel: MangaViewModel,
     settingsViewModel: SettingsViewModel,
-    openDownloadsRequest: Long = 0L
+    openDownloadsRequest: Long = 0L,
+    openFavoritesRequest: Long = 0L
 ) {
+    val verification = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) mangaViewModel.retryReaderChapter()
+    }
     val navController = rememberNavController()
     val downloadContext = LocalContext.current
     var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun enqueueDownload(manga: MangaModel, chapters: List<ChapterModel>) {
+    fun requestNotifications() {
         if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionRequested &&
             ContextCompat.checkSelfPermission(downloadContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionRequested = true
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+    fun enqueueDownload(manga: MangaModel, chapters: List<ChapterModel>) {
+        requestNotifications()
         mangaViewModel.downloadMultipleChaptersWorkManager(downloadContext.applicationContext, manga, chapters)
     }
 
@@ -113,12 +120,30 @@ fun MangaApp(
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
 
     val favorites by mangaViewModel.favorites.collectAsStateWithLifecycle()
+    fun toggleFavorite(manga: MangaModel) {
+        if (favorites.none { it.url == manga.url }) requestNotifications()
+        mangaViewModel.toggleFavorite(manga)
+    }
+    val favoriteUpdates by mangaViewModel.favoriteUpdates.collectAsStateWithLifecycle()
+    val isDeletingDownloads by mangaViewModel.isDeletingDownloads.collectAsStateWithLifecycle()
+    val downloadDeletionError by mangaViewModel.downloadDeletionError.collectAsStateWithLifecycle()
     val history by mangaViewModel.readingHistory.collectAsStateWithLifecycle()
     val downloads by mangaViewModel.downloads.collectAsStateWithLifecycle()
     val downloadQueue by mangaViewModel.downloadQueueState.collectAsStateWithLifecycle()
     val downloadTotals = downloadCounts(downloads)
     var requestedLibraryTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var navigatedToDownloadsFromDetail by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openFavoritesRequest) {
+        if (openFavoritesRequest != 0L) {
+            navController.currentBackStackEntryFlow.first()
+            requestedLibraryTab = 0
+            navigatedToDownloadsFromDetail = false
+            navController.navigate(MangaDestinations.LIBRARY) {
+                popUpTo(MangaDestinations.BROWSE) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
     LaunchedEffect(openDownloadsRequest) {
         if (openDownloadsRequest != 0L) {
             // A cold notification launch can arrive before NavHost attaches its graph.
@@ -300,7 +325,7 @@ fun MangaApp(
                         mangaViewModel.openMangaDetails(manga, homeState.quickFilters.language.takeIf { homeState.quickFilters.isActive })
                         navController.navigate(MangaDestinations.DETAIL)
                     },
-                    onFavoriteToggle = mangaViewModel::toggleFavorite,
+                    onFavoriteToggle = ::toggleFavorite,
                     onContinue = { manga ->
                         history.find { it.mangaUrl == manga.url }?.let {
                             mangaViewModel.resumeReadingFromProgress(it)
@@ -347,7 +372,7 @@ fun MangaApp(
                         mangaViewModel.openMangaDetails(manga)
                         navController.navigate(MangaDestinations.DETAIL)
                     },
-                    onFavoriteToggle = { manga -> mangaViewModel.toggleFavorite(manga) },
+                    onFavoriteToggle = ::toggleFavorite,
                     favoriteUrls = favorites.map { it.url }.toSet(),
                     onDeleteSearchHistoryItem = { id -> mangaViewModel.deleteSearchHistoryItem(id) },
                     onClearSearchHistory = { mangaViewModel.clearSearchHistory() },
@@ -359,6 +384,11 @@ fun MangaApp(
             composable(MangaDestinations.LIBRARY) {
                 val context = LocalContext.current
                 LibraryScreen(
+                    onDeleteDownloads = { ids -> mangaViewModel.deleteDownloads(ids, context) },
+                    isDeletingDownloads = isDeletingDownloads,
+                    downloadDeletionError = downloadDeletionError,
+                    favoriteUpdateCounts = favoriteUpdates.values.filter { it.language == browseState.selectedLanguage }.groupBy { it.mangaUrl }
+                        .mapValues { (_, entries) -> entries.sumOf { it.pending.size } },
                     requestedTab = requestedLibraryTab,
                     onRequestedTabConsumed = { requestedLibraryTab = null },
                     isEnqueueingDownloads = downloadQueue.isEnqueueing,
@@ -409,6 +439,10 @@ fun MangaApp(
             composable(MangaDestinations.SETTINGS) {
                 val context = LocalContext.current
                 SettingsScreen(
+                    onFavoriteUpdateIntervalChanged = { hours ->
+                        if (hours > 0) requestNotifications()
+                        settingsViewModel.setFavoriteUpdateIntervalHours(hours)
+                    },
                     homeSources = mangaViewModel.repository.getAvailableSources(),
                     onHomeSectionsChanged = settingsViewModel::setHomeSections,
                     onConnectionDiagnosticsToggled = settingsViewModel::setConnectionDiagnosticsEnabled,
@@ -463,7 +497,7 @@ fun MangaApp(
                     selectedLanguage = detailState.chapterLanguage,
                     onLanguageSelected = { lang -> mangaViewModel.selectLanguage(lang) },
                     onBack = { navController.popBackStack() },
-                    onToggleFavorite = { manga -> mangaViewModel.toggleFavorite(manga) },
+                    onToggleFavorite = ::toggleFavorite,
                     onChapterClick = { chapter ->
                         val manga = detailState.manga ?: return@MangaDetailScreen
                         mangaViewModel.openReader(manga, chapter, detailState.chapters)
@@ -508,6 +542,7 @@ fun MangaApp(
                     onViewportChanged = mangaViewModel::updateReaderViewport,
                     onChapterSelected = mangaViewModel::selectReaderChapter,
                     onRetryChapter = mangaViewModel::retryReaderChapter,
+                    onVerifySource = { url -> verification.launch(android.content.Intent(downloadContext, com.example.MangaDashVerificationActivity::class.java).putExtra("url", url)) },
                     readerMode = settingsState.readerMode,
                     readerOrientation = settingsState.readerOrientation,
                     onReaderOrientationChanged = settingsViewModel::setReaderOrientation,

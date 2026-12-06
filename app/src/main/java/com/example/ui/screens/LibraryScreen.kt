@@ -115,7 +115,11 @@ fun LibraryScreen(
     isEnqueueingDownloads: Boolean = false,
     downloadQueueError: String? = null,
     onRetryDownload: (MangaModel, ChapterModel) -> Unit = { _, _ -> },
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onDeleteDownloads: (List<String>) -> Unit = { ids -> ids.forEach(onDeleteDownload) },
+    isDeletingDownloads: Boolean = false,
+    downloadDeletionError: String? = null,
+    favoriteUpdateCounts: Map<String, Int> = emptyMap()
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedTab) {
@@ -226,7 +230,8 @@ fun LibraryScreen(
                 0 -> FavoritesList(
                     favorites = favorites,
                     onMangaClick = onMangaClick,
-                    onDeleteFavorite = onDeleteFavorite
+                    onDeleteFavorite = onDeleteFavorite,
+                    updateCounts = favoriteUpdateCounts
                 )
                 1 -> BookmarksList(
                     bookmarks = bookmarks,
@@ -244,7 +249,10 @@ fun LibraryScreen(
                     queueError = downloadQueueError,
                     onRetryDownload = onRetryDownload,
                     onReadDownloadedChapter = onReadDownloadedChapter,
-                    onDeleteDownload = onDeleteDownload
+                    onDeleteDownload = onDeleteDownload,
+                    onDeleteDownloads = onDeleteDownloads,
+                    isDeleting = isDeletingDownloads,
+                    deletionError = downloadDeletionError
                 )
                 4 -> StatsDashboardScreen(stats = stats)
             }
@@ -408,7 +416,8 @@ fun SwipeableLibraryItem(
 private fun FavoritesList(
     favorites: List<MangaEntity>,
     onMangaClick: (MangaModel) -> Unit,
-    onDeleteFavorite: (String) -> Unit = {}
+    onDeleteFavorite: (String) -> Unit = {},
+    updateCounts: Map<String, Int> = emptyMap()
 ) {
     if (favorites.isEmpty()) {
         Box(
@@ -464,11 +473,12 @@ private fun FavoritesList(
                         refreshLabel = "Abrir",
                         testTag = "favorite_swipe_item_${entity.id}"
                     ) {
-                        MangaCard(
-                            manga = model,
-                            onClick = { onMangaClick(model) },
-                            isFavorite = true
-                        )
+                        Column {
+                            if ((updateCounts[entity.url] ?: 0) > 0) Text(
+                                if (updateCounts[entity.url] == 1) "1 novo capítulo" else "${updateCounts[entity.url]} novos capítulos", color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
+                            MangaCard(manga = model, onClick = { onMangaClick(model) }, isFavorite = true)
+                        }
                     }
                 }
             }
@@ -670,8 +680,30 @@ private fun DownloadsList(
     queueError: String?,
     onRetryDownload: (MangaModel, ChapterModel) -> Unit,
     onReadDownloadedChapter: (MangaModel, ChapterModel) -> Unit,
-    onDeleteDownload: (String) -> Unit
+    onDeleteDownload: (String) -> Unit,
+    onDeleteDownloads: (List<String>) -> Unit,
+    isDeleting: Boolean,
+    deletionError: String?
 ) {
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var rangeGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    var rangeStart by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmDeletion by remember { mutableStateOf<List<String>?>(null) }
+    val available = downloads.map { it.chapterId }.toSet()
+    val effectiveSelection = selected.intersect(available)
+    if (confirmDeletion != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmDeletion = null },
+        title = { Text("Excluir capítulos baixados?") },
+        text = { Text("Excluir ${confirmDeletion!!.size} capítulo(s) do aparelho? Downloads em andamento serão cancelados. Favoritos e histórico serão mantidos.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+            onDeleteDownloads(confirmDeletion!!)
+            confirmDeletion = null
+            selected = emptySet()
+            rangeGroup = null
+            rangeStart = null
+        }, modifier = Modifier.testTag("confirm_delete_downloads")) { Text("Excluir") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDeletion = null }) { Text("Cancelar") } })
     if (downloads.isEmpty() && !isEnqueueing && queueError == null) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -704,7 +736,23 @@ private fun DownloadsList(
         val effectiveExpanded = expandedMangaUrls ?: if (groups.size <= 1) groups.map { it.mangaUrl }.toSet() else emptySet()
 
         Column(modifier = Modifier.fillMaxSize()) {
-            SwipeGestureHintHeader()
+            if (deletionError != null) Text(deletionError, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp))
+            if (isDeleting) Text("Excluindo capítulos…", modifier = Modifier.padding(12.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { selecting = !selecting; selected = emptySet(); rangeGroup = null; rangeStart = null }, enabled = !isDeleting,
+                    modifier = Modifier.testTag("select_downloads")) { Text(if (selecting) "Concluir seleção" else "Selecionar") }
+                if (selecting) TextButton(onClick = { selected = if (effectiveSelection.size == available.size) emptySet() else available }, enabled = !isDeleting,
+                    modifier = Modifier.testTag("select_all_downloads")) { Text(if (effectiveSelection.size == available.size) "Desmarcar todos" else "Selecionar todos") }
+            }
+            if (selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("${effectiveSelection.size} selecionados", style = MaterialTheme.typography.labelMedium)
+                TextButton(onClick = { confirmDeletion = effectiveSelection.toList() }, enabled = effectiveSelection.isNotEmpty() && !isDeleting,
+                    modifier = Modifier.testTag("delete_selected_downloads")) { Text("Excluir selecionados") }
+            }
+            if (rangeGroup != null) Text(if (rangeStart == null) "Intervalo: toque no primeiro capítulo." else "Intervalo: toque no último capítulo.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+            if (!selecting) SwipeGestureHintHeader()
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -772,7 +820,21 @@ private fun DownloadsList(
                             },
                             onRetryDownload = onRetryDownload,
                             onReadDownloadedChapter = onReadDownloadedChapter,
-                            onDeleteDownload = onDeleteDownload
+                            onDeleteDownload = onDeleteDownload,
+                            selecting = selecting,
+                            selected = effectiveSelection,
+                            selectionEnabled = !isDeleting,
+                            onSelect = { id ->
+                                if (rangeGroup == group.mangaUrl) {
+                                    val first = rangeStart
+                                    if (first == null) rangeStart = id else {
+                                        selected = effectiveSelection + com.example.data.download.downloadInterval(group.chapters.map { it.chapterId }, first, id)
+                                        rangeGroup = null; rangeStart = null
+                                    }
+                                } else selected = if (id in effectiveSelection) effectiveSelection - id else effectiveSelection + id
+                            },
+                            onSelectGroup = { selected = effectiveSelection + group.chapters.map { it.chapterId } },
+                            onSelectRange = { rangeGroup = group.mangaUrl; rangeStart = null }
                         )
                     }
                 }
@@ -788,7 +850,13 @@ private fun MangaDownloadGroupCard(
     onToggleExpand: () -> Unit,
     onRetryDownload: (MangaModel, ChapterModel) -> Unit,
     onReadDownloadedChapter: (MangaModel, ChapterModel) -> Unit,
-    onDeleteDownload: (String) -> Unit
+    onDeleteDownload: (String) -> Unit,
+    selecting: Boolean,
+    selected: Set<String>,
+    selectionEnabled: Boolean,
+    onSelect: (String) -> Unit,
+    onSelectGroup: () -> Unit,
+    onSelectRange: () -> Unit
 ) {
     val mangaModel = remember(group) {
         MangaModel(
@@ -936,6 +1004,11 @@ private fun MangaDownloadGroupCard(
                         modifier = Modifier.padding(start = 6.dp, top = 2.dp)
                     )
 
+                    if (selecting) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = onSelectGroup, enabled = selectionEnabled) { Text("Todos desta obra") }
+                        TextButton(onClick = onSelectRange, enabled = selectionEnabled,
+                            modifier = Modifier.testTag("select_range_${group.mangaUrl.hashCode()}")) { Text("Selecionar intervalo") }
+                    }
                     group.chapters.forEach { download ->
                         val chapterModel = ChapterModel(
                             id = download.chapterId,
@@ -944,9 +1017,10 @@ private fun MangaDownloadGroupCard(
                         )
 
                         SwipeableLibraryItem(
-                            onDelete = { onDeleteDownload(download.chapterId) },
+                            onDelete = if (selecting) null else ({ onDeleteDownload(download.chapterId) }),
                             onRefresh = {
-                                if (download.downloadState == DownloadEntity.STATE_COMPLETED) onReadDownloadedChapter(mangaModel, chapterModel)
+                                if (selecting) onSelect(download.chapterId)
+                                else if (download.downloadState == DownloadEntity.STATE_COMPLETED) onReadDownloadedChapter(mangaModel, chapterModel)
                                 else if (download.downloadState == DownloadEntity.STATE_FAILED) onRetryDownload(mangaModel, chapterModel)
                             },
                             deleteLabel = "Excluir Download",
@@ -961,8 +1035,8 @@ private fun MangaDownloadGroupCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable(enabled = download.downloadState == DownloadEntity.STATE_COMPLETED) {
-                                        onReadDownloadedChapter(mangaModel, chapterModel)
+                                    .clickable(enabled = if (selecting) selectionEnabled else download.downloadState == DownloadEntity.STATE_COMPLETED) {
+                                        if (selecting) onSelect(download.chapterId) else onReadDownloadedChapter(mangaModel, chapterModel)
                                     }
                                     .testTag("download_item_${download.chapterId}"),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -973,6 +1047,10 @@ private fun MangaDownloadGroupCard(
                                         .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    if (selecting) androidx.compose.material3.Checkbox(
+                                        checked = download.chapterId in selected, enabled = selectionEnabled,
+                                        onCheckedChange = { onSelect(download.chapterId) },
+                                        modifier = Modifier.testTag("select_download_${download.chapterId}"))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = formatChapterTitle(download.chapterTitle),
@@ -1008,7 +1086,7 @@ private fun MangaDownloadGroupCard(
                                         }
                                     }
 
-                                    if (download.downloadState == DownloadEntity.STATE_FAILED) {
+                                    if (!selecting && download.downloadState == DownloadEntity.STATE_FAILED) {
                                         IconButton(
                                             onClick = { onRetryDownload(mangaModel, chapterModel) },
                                             modifier = Modifier.testTag("retry_download_${download.chapterId}")
@@ -1016,7 +1094,7 @@ private fun MangaDownloadGroupCard(
                                             Icon(Icons.Default.Download, contentDescription = "Tentar download novamente")
                                         }
                                     }
-                                    IconButton(onClick = { onDeleteDownload(download.chapterId) }) {
+                                    if (!selecting) IconButton(onClick = { onDeleteDownload(download.chapterId) }) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = "Excluir Download",

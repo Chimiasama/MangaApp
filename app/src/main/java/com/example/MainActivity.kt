@@ -1,5 +1,8 @@
 package com.example
 
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import android.content.Intent
 import com.example.data.download.DownloadNotifications
 import androidx.compose.runtime.mutableLongStateOf
@@ -27,9 +30,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 
 class MainActivity : ComponentActivity() {
+    private var openFavoritesRequest by mutableLongStateOf(0L)
     private var openDownloadsRequest by mutableLongStateOf(0L)
 
     private fun consumeDownloadIntent(intent: Intent) {
+        if (intent.getBooleanExtra(com.example.data.updates.FavoriteUpdateNotifications.EXTRA_OPEN_FAVORITES, false)) {
+            intent.removeExtra(com.example.data.updates.FavoriteUpdateNotifications.EXTRA_OPEN_FAVORITES)
+            openFavoritesRequest++
+        }
         if (intent.getBooleanExtra(DownloadNotifications.EXTRA_OPEN_DOWNLOADS, false)) {
             intent.removeExtra(DownloadNotifications.EXTRA_OPEN_DOWNLOADS)
             openDownloadsRequest++
@@ -86,6 +94,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            val hours = preferencesRepository.favoriteUpdateIntervalHours.first()
+            com.example.data.updates.FavoriteUpdateWork.schedule(applicationContext, hours)
+            if (hours > 0) com.example.data.updates.FavoriteUpdateWork.onOpen(applicationContext)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -102,6 +119,7 @@ class MainActivity : ComponentActivity() {
                 MangaApp(
                     mangaViewModel = mangaViewModel,
                     settingsViewModel = settingsViewModel,
+                    openFavoritesRequest = openFavoritesRequest,
                     openDownloadsRequest = openDownloadsRequest
                 )
             }

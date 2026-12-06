@@ -44,12 +44,16 @@ class DownloadNotificationNavigationTest {
                 } as T
         })
         var request by mutableLongStateOf(1L)
+        var favoriteRequest by mutableLongStateOf(0L)
         try {
-            compose.setContent { MangaReaderTheme { MangaApp(provider[MangaViewModel::class.java], provider[SettingsViewModel::class.java], request) } }
+            compose.setContent { MangaReaderTheme { MangaApp(provider[MangaViewModel::class.java], provider[SettingsViewModel::class.java], request, favoriteRequest) } }
             compose.onNodeWithTag("library_screen").assertIsDisplayed()
             compose.onNodeWithText("Nenhum capítulo baixado").assertExists()
             compose.onNodeWithTag("nav_item_settings").performClick()
             compose.onNodeWithTag("settings_screen").assertIsDisplayed()
+            compose.runOnIdle { favoriteRequest++ }
+            compose.onNodeWithText("Sua biblioteca está vazia").assertExists()
+            compose.onNodeWithTag("nav_item_settings").performClick()
             compose.runOnIdle { request++ }
             compose.onNodeWithTag("library_screen").assertIsDisplayed()
             compose.onNodeWithText("Nenhum capítulo baixado").assertExists()

@@ -53,3 +53,8 @@ interface MangaSource {
 
     suspend fun getPages(chapterUrl: String): List<String>
 }
+
+/** Shared by the UI repository and scheduled favorite checks. */
+fun defaultMangaSources(cacheDir: java.io.File? = null): List<MangaSource> =
+    listOf(MangaDexSource(), MangaDashSource(cacheDir = cacheDir), MangaflixSource()) +
+        HtmlMangaSource.Site.entries.map { HtmlMangaSource(it) }

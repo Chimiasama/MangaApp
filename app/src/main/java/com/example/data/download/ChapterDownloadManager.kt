@@ -17,7 +17,8 @@ class ChapterDownloadManager(
     private val context: Context,
     private val downloadDao: DownloadDao,
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(com.example.source.SourceHttp.imageHeaders).build()
+        .addInterceptor(com.example.source.SourceHttp.imageHeaders)
+        .addNetworkInterceptor(com.example.source.MangaDashSession.headers).build()
 ) {
 
     private val calls: okhttp3.Call.Factory = com.example.data.network.MangaDexCallFactory(okHttpClient)
@@ -231,7 +232,8 @@ class ChapterDownloadManager(
         if (download != null) {
             if (download.localPath.isNotBlank()) {
                 val chapterDir = File(download.localPath)
-                if (chapterDir.exists()) chapterDir.deleteRecursively()
+                if (chapterDir.exists() && !chapterDir.deleteRecursively())
+                    throw java.io.IOException("Não foi possível excluir todos os arquivos do capítulo.")
             }
             downloadDao.deleteDownload(chapterId)
         }

@@ -183,11 +183,7 @@ class MangaRepository(
     private val sourceRegistry = mutableMapOf<String, MangaSource>()
 
     init {
-        // MangaDash uses its verified public .net catalog and native PDF pages.
-        registerSource(MangaDexSource())
-        registerSource(com.example.source.MangaDashSource(cacheDir = appContext?.cacheDir))
-        registerSource(com.example.source.MangaflixSource())
-        com.example.source.HtmlMangaSource.Site.entries.forEach { registerSource(com.example.source.HtmlMangaSource(it)) }
+        com.example.source.defaultMangaSources(appContext?.cacheDir).forEach(::registerSource)
     }
 
     fun registerSource(source: MangaSource) {
@@ -685,10 +681,15 @@ class MangaRepository(
             isNsfw = manga.isNsfw
         )
         mangaDao.insertManga(entity)
+        appContext?.let { com.example.data.updates.FavoriteUpdateWork.onOpen(it) }
     }
 
     suspend fun removeFavorite(url: String) {
         mangaDao.updateFavoriteStatus(url, false)
+        appContext?.let {
+            com.example.data.updates.FavoriteUpdatesStore(it).clear(url, remove = true)
+            com.example.data.updates.FavoriteUpdateNotifications.dismiss(it, url)
+        }
     }
 
     fun getReadChapterIds(mangaUrl: String, sourceId: String): Flow<List<String>> =

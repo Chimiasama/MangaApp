@@ -102,6 +102,7 @@ fun ReaderScreen(
     onViewportChanged: (ReaderViewport) -> Unit = {},
     onChapterSelected: (ChapterModel) -> Unit = {},
     onRetryChapter: () -> Unit = {},
+    onVerifySource: (String) -> Unit = {},
     onReaderOrientationChanged: (String) -> Unit = {},
     onChapterCompleted: (String) -> Unit = {}
 ) {
@@ -534,6 +535,9 @@ fun ReaderScreen(
         if (state.errorMessage != null) Surface(modifier = Modifier.align(Alignment.Center).padding(24.dp), shape = MaterialTheme.shapes.medium) {
             Column(Modifier.padding(16.dp)) {
                 Text(state.errorMessage)
+                state.verificationUrl?.let { url ->
+                    Button(onClick = { onVerifySource(url) }, modifier = Modifier.testTag("verify_source")) { Text("Verificar acesso") }
+                }
                 Button(onClick = onRetryChapter, modifier = Modifier.testTag("retry_chapter")) { Text("Tentar novamente") }
                 if (state.pages.isNotEmpty()) TextButton(onClick = { chapters = true }) { Text("Escolher outro capítulo") }
             }
