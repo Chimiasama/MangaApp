@@ -110,6 +110,7 @@ class UserPreferencesRepository(private val context: Context) {
         val AUTO_CLEAN_DOWNLOADS_ENABLED = booleanPreferencesKey("auto_clean_downloads_enabled")
         val KEEP_FAVORITES_DOWNLOADS = booleanPreferencesKey("keep_favorites_downloads")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
+        val EXPORT_TREE_URI = stringPreferencesKey("export_tree_uri")
     }
 
     val cachedNsfw: Boolean get() = false
@@ -279,5 +280,19 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setGithubRepo(repo: String) {
         context.dataStore.edit { prefs -> prefs[GITHUB_REPO] = repo.trim() }
+    }
+
+    val exportTreeUri: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[EXPORT_TREE_URI]?.takeIf { it.isNotBlank() }
+    }.distinctUntilChanged()
+
+    suspend fun setExportTreeUri(uriString: String?) {
+        context.dataStore.edit { prefs ->
+            if (uriString.isNullOrBlank()) {
+                prefs.remove(EXPORT_TREE_URI)
+            } else {
+                prefs[EXPORT_TREE_URI] = uriString
+            }
+        }
     }
 }

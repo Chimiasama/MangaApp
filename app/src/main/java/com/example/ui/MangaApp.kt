@@ -118,6 +118,36 @@ fun MangaApp(
     val readerState by mangaViewModel.readerUiState.collectAsStateWithLifecycle()
     val readerOptions by mangaViewModel.repository.preferencesRepository.readerOptions.collectAsStateWithLifecycle(initialValue = ReaderOptions())
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val exportZipState by mangaViewModel.exportZipState.collectAsStateWithLifecycle()
+    val customExportFolderUri by mangaViewModel.customExportFolderUri.collectAsStateWithLifecycle()
+    val currentCustomFolderUri by androidx.compose.runtime.rememberUpdatedState(customExportFolderUri)
+    var safExportPayload by remember {
+        mutableStateOf<Pair<List<com.example.data.local.DownloadEntity>, String>?>(null)
+    }
+
+    val exportZipFileLauncher = rememberLauncherForActivityResult(
+        com.example.data.download.CreateZipDocumentContract {
+            currentCustomFolderUri?.let { android.net.Uri.parse(it) }
+                ?: com.example.data.download.ChapterZipExporter.DEFAULT_DOWNLOADS_INITIAL_URI
+        }
+    ) { uri ->
+        val payload = safExportPayload
+        safExportPayload = null
+        if (uri != null && payload != null) {
+            mangaViewModel.exportChaptersToUri(downloadContext, payload.first, uri, payload.second)
+        }
+    }
+
+    val pickExportFolderLauncher = rememberLauncherForActivityResult(
+        com.example.data.download.OpenZipFolderTreeContract {
+            currentCustomFolderUri?.let { android.net.Uri.parse(it) }
+                ?: com.example.data.download.ChapterZipExporter.DEFAULT_DOWNLOADS_INITIAL_URI
+        }
+    ) { uri ->
+        if (uri != null) {
+            mangaViewModel.setCustomExportFolderUri(downloadContext, uri)
+        }
+    }
 
     val favorites by mangaViewModel.favorites.collectAsStateWithLifecycle()
     fun toggleFavorite(manga: MangaModel) {
@@ -209,6 +239,30 @@ fun MangaApp(
             modifier = Modifier.testTag("exit_confirmation_dialog")
         )
     }
+
+    com.example.ui.components.ExportZipDialog(
+        state = exportZipState,
+        customFolderUri = customExportFolderUri,
+        customFolderLabel = com.example.data.download.ChapterZipExporter.formatSafUriLabel(downloadContext, customExportFolderUri),
+        onChooseLocationAndSave = { fileName ->
+            val chapters = exportZipState.pendingChapters
+            if (chapters.isNotEmpty()) {
+                safExportPayload = chapters to fileName
+                exportZipFileLauncher.launch(fileName)
+            }
+        },
+        onSaveToPublicDownloads = { fileName ->
+            mangaViewModel.exportChaptersToPublicDownloads(downloadContext, exportZipState.pendingChapters, fileName)
+        },
+        onSaveToCustomFolder = { fileName ->
+            val folderUri = customExportFolderUri?.let { android.net.Uri.parse(it) }
+            if (folderUri != null) {
+                mangaViewModel.exportChaptersToSavedFolder(downloadContext, exportZipState.pendingChapters, folderUri, fileName)
+            }
+        },
+        onPickCustomFolder = { pickExportFolderLauncher.launch(null) },
+        onDismiss = mangaViewModel::dismissZipExport
+    )
 
     val bottomNavRoutes = listOf(
         MangaDestinations.BROWSE,
@@ -432,7 +486,8 @@ fun MangaApp(
                             navigatedToDownloadsFromDetail = false
                             navController.popBackStack()
                         }
-                    } else null
+                    } else null,
+                    onExportDownloads = mangaViewModel::prepareZipExport
                 )
             }
 
@@ -466,7 +521,9 @@ fun MangaApp(
                     onNsfwToggled = { enabled -> settingsViewModel.setNsfwEnabled(enabled) },
                     onCheckForUpdates = { repo -> settingsViewModel.checkForUpdates(repo) },
                     onSetGithubRepo = { repo -> settingsViewModel.setGithubRepo(repo) },
-                    onClearUpdateState = { settingsViewModel.clearUpdateState() }
+                    onClearUpdateState = { settingsViewModel.clearUpdateState() },
+                    onChooseExportFolder = { pickExportFolderLauncher.launch(null) },
+                    onClearExportFolder = { settingsViewModel.setExportFolderUri(context, null) }
                 )
             }
 
@@ -519,7 +576,8 @@ fun MangaApp(
                         navController.navigate(MangaDestinations.SEARCH) {
                             popUpTo(MangaDestinations.BROWSE) { inclusive = false }
                         }
-                    }
+                    },
+                    onExportDownloadedChapters = mangaViewModel::prepareZipExport
                 )
             }
 

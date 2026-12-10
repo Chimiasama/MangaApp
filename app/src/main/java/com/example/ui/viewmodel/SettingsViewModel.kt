@@ -47,7 +47,9 @@ data class SettingsUiState(
     val favoriteUpdateIntervalHours: Int = 12,
     val nsfwEnabled: Boolean = false,
     val githubRepo: String = com.example.data.updater.AppUpdateManager.DEFAULT_REPO,
-    val updateUiState: UpdateUiState = UpdateUiState.Idle
+    val updateUiState: UpdateUiState = UpdateUiState.Idle,
+    val exportFolderUri: String? = null,
+    val exportFolderLabel: String = "Downloads (ou escolher ao exportar)"
 )
 
 private data class ReaderPrefs(
@@ -150,6 +152,14 @@ class SettingsViewModel(
     }.combine(preferencesRepository.keepFavoritesDownloads) { state, keep -> state.copy(keepFavoritesDownloads = keep)
     }.combine(preferencesRepository.githubRepo) { state, repo -> state.copy(githubRepo = repo)
     }.combine(_updateUiState) { state, updateState -> state.copy(updateUiState = updateState)
+    }.combine(preferencesRepository.exportTreeUri) { state, treeUri ->
+        val ctx = repository.appContext
+        val label = if (ctx != null) {
+            com.example.data.download.ChapterZipExporter.formatSafUriLabel(ctx, treeUri)
+        } else {
+            treeUri?.let { "Pasta selecionada" } ?: "Downloads (ou escolher ao exportar)"
+        }
+        state.copy(exportFolderUri = treeUri, exportFolderLabel = label)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -192,6 +202,15 @@ class SettingsViewModel(
 
     fun clearUpdateState() {
         _updateUiState.value = UpdateUiState.Idle
+    }
+
+    fun setExportFolderUri(context: Context, uri: android.net.Uri?) {
+        if (uri != null) {
+            com.example.data.download.ChapterZipExporter.takePersistableFolderPermission(context, uri)
+        }
+        viewModelScope.launch {
+            preferencesRepository.setExportTreeUri(uri?.toString())
+        }
     }
 
     fun setNsfwEnabled(enabled: Boolean) {

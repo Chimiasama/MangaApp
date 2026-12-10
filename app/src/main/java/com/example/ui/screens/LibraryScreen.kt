@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
@@ -119,7 +120,8 @@ fun LibraryScreen(
     onDeleteDownloads: (List<String>) -> Unit = { ids -> ids.forEach(onDeleteDownload) },
     isDeletingDownloads: Boolean = false,
     downloadDeletionError: String? = null,
-    favoriteUpdateCounts: Map<String, Int> = emptyMap()
+    favoriteUpdateCounts: Map<String, Int> = emptyMap(),
+    onExportDownloads: (List<DownloadEntity>) -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedTab) {
@@ -252,7 +254,8 @@ fun LibraryScreen(
                     onDeleteDownload = onDeleteDownload,
                     onDeleteDownloads = onDeleteDownloads,
                     isDeleting = isDeletingDownloads,
-                    deletionError = downloadDeletionError
+                    deletionError = downloadDeletionError,
+                    onExportDownloads = onExportDownloads
                 )
                 4 -> StatsDashboardScreen(stats = stats)
             }
@@ -683,7 +686,8 @@ private fun DownloadsList(
     onDeleteDownload: (String) -> Unit,
     onDeleteDownloads: (List<String>) -> Unit,
     isDeleting: Boolean,
-    deletionError: String?
+    deletionError: String?,
+    onExportDownloads: (List<DownloadEntity>) -> Unit = {}
 ) {
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -744,11 +748,35 @@ private fun DownloadsList(
                 if (selecting) TextButton(onClick = { selected = if (effectiveSelection.size == available.size) emptySet() else available }, enabled = !isDeleting,
                     modifier = Modifier.testTag("select_all_downloads")) { Text(if (effectiveSelection.size == available.size) "Desmarcar todos" else "Selecionar todos") }
             }
-            if (selecting) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("${effectiveSelection.size} selecionados", style = MaterialTheme.typography.labelMedium)
-                TextButton(onClick = { confirmDeletion = effectiveSelection.toList() }, enabled = effectiveSelection.isNotEmpty() && !isDeleting,
-                    modifier = Modifier.testTag("delete_selected_downloads")) { Text("Excluir selecionados") }
+            if (selecting) {
+                val selectedCompleted = remember(downloads, effectiveSelection) {
+                    downloads.filter { it.chapterId in effectiveSelection && it.downloadState == DownloadEntity.STATE_COMPLETED }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${effectiveSelection.size} selecionados", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                onExportDownloads(selectedCompleted)
+                                selecting = false
+                                selected = emptySet()
+                                rangeGroup = null
+                                rangeStart = null
+                            },
+                            enabled = selectedCompleted.isNotEmpty() && !isDeleting,
+                            modifier = Modifier.testTag("export_selected_downloads")
+                        ) { Text("Exportar ZIP") }
+                        TextButton(
+                            onClick = { confirmDeletion = effectiveSelection.toList() },
+                            enabled = effectiveSelection.isNotEmpty() && !isDeleting,
+                            modifier = Modifier.testTag("delete_selected_downloads")
+                        ) { Text("Excluir selecionados") }
+                    }
+                }
             }
             if (rangeGroup != null) Text(if (rangeStart == null) "Intervalo: toque no primeiro capítulo." else "Intervalo: toque no último capítulo.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
@@ -834,7 +862,8 @@ private fun DownloadsList(
                                 } else selected = if (id in effectiveSelection) effectiveSelection - id else effectiveSelection + id
                             },
                             onSelectGroup = { selected = effectiveSelection + group.chapters.map { it.chapterId } },
-                            onSelectRange = { rangeGroup = group.mangaUrl; rangeStart = null }
+                            onSelectRange = { rangeGroup = group.mangaUrl; rangeStart = null },
+                            onExportDownloads = onExportDownloads
                         )
                     }
                 }
@@ -856,7 +885,8 @@ private fun MangaDownloadGroupCard(
     selectionEnabled: Boolean,
     onSelect: (String) -> Unit,
     onSelectGroup: () -> Unit,
-    onSelectRange: () -> Unit
+    onSelectRange: () -> Unit,
+    onExportDownloads: (List<DownloadEntity>) -> Unit = {}
 ) {
     val mangaModel = remember(group) {
         MangaModel(
@@ -997,12 +1027,41 @@ private fun MangaDownloadGroupCard(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Capítulos (${group.chapters.size}) em ordem alfabética:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 6.dp, top = 2.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Capítulos (${group.chapters.size}) em ordem alfabética:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (!selecting && group.completedCount > 0) {
+                            TextButton(
+                                onClick = {
+                                    onExportDownloads(group.chapters.filter { it.downloadState == DownloadEntity.STATE_COMPLETED })
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("export_group_${group.mangaUrl.hashCode()}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Archive,
+                                    contentDescription = "Exportar ZIP",
+                                    tint = PrimaryPurple,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Exportar ZIP",
+                                    fontSize = 11.sp,
+                                    color = PrimaryPurple,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
 
                     if (selecting) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = onSelectGroup, enabled = selectionEnabled) { Text("Todos desta obra") }
@@ -1086,6 +1145,19 @@ private fun MangaDownloadGroupCard(
                                         }
                                     }
 
+                                    if (!selecting && download.downloadState == DownloadEntity.STATE_COMPLETED) {
+                                        IconButton(
+                                            onClick = { onExportDownloads(listOf(download)) },
+                                            modifier = Modifier.testTag("export_download_${download.chapterId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Archive,
+                                                contentDescription = "Exportar capítulo em ZIP",
+                                                tint = PrimaryPurple,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
                                     if (!selecting && download.downloadState == DownloadEntity.STATE_FAILED) {
                                         IconButton(
                                             onClick = { onRetryDownload(mangaModel, chapterModel) },

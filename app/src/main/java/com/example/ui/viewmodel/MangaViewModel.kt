@@ -47,6 +47,15 @@ import kotlinx.coroutines.flow.drop
 
 enum class BrowseFailure { OFFLINE, TIMEOUT, SOURCE }
 data class DownloadQueueUiState(val mangaUrl: String = "", val isEnqueueing: Boolean = false, val error: String? = null)
+data class ExportZipUiState(
+    val pendingChapters: List<DownloadEntity> = emptyList(),
+    val suggestedFileName: String = "",
+    val isExporting: Boolean = false,
+    val exportedChapters: Int = 0,
+    val totalChapters: Int = 0,
+    val successMessage: String? = null,
+    val errorMessage: String? = null
+)
 
 data class ConnectionDiagnosticState(val isRunning: Boolean = false, val report: String? = null)
 
@@ -836,6 +845,158 @@ class MangaViewModel(
                 com.example.data.download.DownloadWorkHelper.cancelAndDelete(context?.applicationContext ?: repository.appContext, chapterId) {
                     repository.deleteDownload(chapterId)
                 }
+            }
+        }
+    }
+
+    private val _exportZipState = MutableStateFlow(ExportZipUiState())
+    val exportZipState: StateFlow<ExportZipUiState> = _exportZipState
+
+    val customExportFolderUri: StateFlow<String?> = repository.preferencesRepository.exportTreeUri
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun prepareZipExport(chapters: List<DownloadEntity>) {
+        val completed = chapters.filter { it.downloadState == DownloadEntity.STATE_COMPLETED }
+        if (completed.isEmpty()) {
+            _exportZipState.value = ExportZipUiState(
+                errorMessage = "Conclua o download de pelo menos um capítulo antes de exportar."
+            )
+            return
+        }
+        val sorted = completed.sortedWith { a, b ->
+            val mangaCmp = com.example.ui.screens.naturalAlphabeticalCompare(a.mangaTitle, b.mangaTitle)
+            if (mangaCmp != 0) mangaCmp else com.example.ui.screens.naturalAlphabeticalCompare(a.chapterTitle, b.chapterTitle)
+        }
+        _exportZipState.value = ExportZipUiState(
+            pendingChapters = sorted,
+            suggestedFileName = com.example.data.download.ChapterZipExporter.suggestedZipFileName(sorted),
+            totalChapters = sorted.size
+        )
+    }
+
+    fun dismissZipExport() {
+        if (!_exportZipState.value.isExporting) {
+            _exportZipState.value = ExportZipUiState()
+        }
+    }
+
+    fun setCustomExportFolderUri(context: android.content.Context, uri: android.net.Uri?) {
+        if (uri != null) {
+            com.example.data.download.ChapterZipExporter.takePersistableFolderPermission(context, uri)
+        }
+        viewModelScope.launch {
+            repository.preferencesRepository.setExportTreeUri(uri?.toString())
+        }
+    }
+
+    fun exportChaptersToUri(
+        context: android.content.Context,
+        chapters: List<DownloadEntity>,
+        targetUri: android.net.Uri,
+        displayName: String
+    ) {
+        if (chapters.isEmpty()) return
+        viewModelScope.launch {
+            _exportZipState.value = ExportZipUiState(
+                pendingChapters = chapters,
+                suggestedFileName = displayName,
+                isExporting = true,
+                totalChapters = chapters.size
+            )
+            try {
+                val result = com.example.data.download.ChapterZipExporter.exportToUri(
+                    context = context.applicationContext,
+                    chapters = chapters,
+                    targetUri = targetUri,
+                    displayName = displayName
+                ) { done, total ->
+                    _exportZipState.update { it.copy(exportedChapters = done, totalChapters = total) }
+                }
+                _exportZipState.value = ExportZipUiState(
+                    successMessage = "Exportado: ${result.chapterCount} capítulo(s) (${result.pageCount} páginas) em ${result.destinationLabel}."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _exportZipState.value = ExportZipUiState(
+                    pendingChapters = chapters,
+                    suggestedFileName = displayName,
+                    errorMessage = e.message ?: "Não foi possível exportar o arquivo ZIP."
+                )
+            }
+        }
+    }
+
+    fun exportChaptersToSavedFolder(
+        context: android.content.Context,
+        chapters: List<DownloadEntity>,
+        treeUri: android.net.Uri,
+        fileName: String
+    ) {
+        if (chapters.isEmpty()) return
+        viewModelScope.launch {
+            _exportZipState.value = ExportZipUiState(
+                pendingChapters = chapters,
+                suggestedFileName = fileName,
+                isExporting = true,
+                totalChapters = chapters.size
+            )
+            try {
+                val (_, result) = com.example.data.download.ChapterZipExporter.exportToTreeUri(
+                    context = context.applicationContext,
+                    chapters = chapters,
+                    treeUri = treeUri,
+                    fileName = fileName
+                ) { done, total ->
+                    _exportZipState.update { it.copy(exportedChapters = done, totalChapters = total) }
+                }
+                _exportZipState.value = ExportZipUiState(
+                    successMessage = "ZIP salvo em ${result.destinationLabel} (${result.pageCount} páginas)."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _exportZipState.value = ExportZipUiState(
+                    pendingChapters = chapters,
+                    suggestedFileName = fileName,
+                    errorMessage = e.message ?: "Não foi possível salvar na pasta selecionada."
+                )
+            }
+        }
+    }
+
+    fun exportChaptersToPublicDownloads(
+        context: android.content.Context,
+        chapters: List<DownloadEntity>,
+        fileName: String
+    ) {
+        if (chapters.isEmpty()) return
+        viewModelScope.launch {
+            _exportZipState.value = ExportZipUiState(
+                pendingChapters = chapters,
+                suggestedFileName = fileName,
+                isExporting = true,
+                totalChapters = chapters.size
+            )
+            try {
+                val (_, result) = com.example.data.download.ChapterZipExporter.exportToPublicDownloads(
+                    context = context.applicationContext,
+                    chapters = chapters,
+                    fileName = fileName
+                ) { done, total ->
+                    _exportZipState.update { it.copy(exportedChapters = done, totalChapters = total) }
+                }
+                _exportZipState.value = ExportZipUiState(
+                    successMessage = "ZIP salvo em ${result.destinationLabel} (${result.pageCount} páginas)."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                _exportZipState.value = ExportZipUiState(
+                    pendingChapters = chapters,
+                    suggestedFileName = fileName,
+                    errorMessage = e.message ?: "Não foi possível salvar na pasta Downloads."
+                )
             }
         }
     }

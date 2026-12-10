@@ -40,8 +40,14 @@ fun DownloadEntity.displayPriority(): Int = when (downloadState) {
 }
 
 @Composable
-fun DownloadSummary(downloads: List<DownloadEntity>, modifier: Modifier = Modifier,
-    isEnqueueing: Boolean = false, error: String? = null, onOpenDownloads: (() -> Unit)? = null) {
+fun DownloadSummary(
+    downloads: List<DownloadEntity>,
+    modifier: Modifier = Modifier,
+    isEnqueueing: Boolean = false,
+    error: String? = null,
+    onOpenDownloads: (() -> Unit)? = null,
+    onExportZip: (() -> Unit)? = null
+) {
     if (downloads.isEmpty() && !isEnqueueing && error == null) return
     val counts = downloadCounts(downloads)
     Card(modifier.fillMaxWidth().testTag("download_summary")) {
@@ -58,8 +64,22 @@ fun DownloadSummary(downloads: List<DownloadEntity>, modifier: Modifier = Modifi
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (isEnqueueing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            if (onOpenDownloads != null) TextButton(onClick = onOpenDownloads,
-                modifier = Modifier.testTag("open_downloads")) { Text("Acompanhar downloads") }
+            if (onOpenDownloads != null || (onExportZip != null && counts.completed > 0)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onOpenDownloads != null) {
+                        TextButton(
+                            onClick = onOpenDownloads,
+                            modifier = Modifier.testTag("open_downloads")
+                        ) { Text("Acompanhar downloads") }
+                    }
+                    if (onExportZip != null && counts.completed > 0) {
+                        TextButton(
+                            onClick = onExportZip,
+                            modifier = Modifier.testTag("summary_export_zip")
+                        ) { Text("Exportar ZIP (${counts.completed})") }
+                    }
+                }
+            }
         }
     }
 }

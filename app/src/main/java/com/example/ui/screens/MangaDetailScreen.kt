@@ -111,7 +111,8 @@ fun MangaDetailScreen(
     onOpenDownloads: () -> Unit = {},
     isEnqueueingDownloads: Boolean = false,
     downloadQueueError: String? = null,
-    onAuthorMangaClick: (MangaModel) -> Unit = {}
+    onAuthorMangaClick: (MangaModel) -> Unit = {},
+    onExportDownloadedChapters: (List<DownloadEntity>) -> Unit = {}
 ) {
     val manga = state.manga ?: return
     val effectiveLanguage = when (val l = selectedLanguage.lowercase(java.util.Locale.ROOT)) {
@@ -422,8 +423,18 @@ fun MangaDetailScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    DownloadSummary(downloads.filter { it.mangaUrl == manga.url },
-                        isEnqueueing = isEnqueueingDownloads, error = downloadQueueError, onOpenDownloads = onOpenDownloads)
+                    val mangaDownloads = downloads.filter { it.mangaUrl == manga.url }
+                    DownloadSummary(
+                        downloads = mangaDownloads,
+                        isEnqueueing = isEnqueueingDownloads,
+                        error = downloadQueueError,
+                        onOpenDownloads = onOpenDownloads,
+                        onExportZip = {
+                            onExportDownloadedChapters(
+                                mangaDownloads.filter { it.downloadState == DownloadEntity.STATE_COMPLETED }
+                            )
+                        }
+                    )
                     Spacer(Modifier.height(8.dp))
 
                     // Recomendações MyAnimeList via Jikan API (Fase 3.2)
