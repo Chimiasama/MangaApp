@@ -21,6 +21,26 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 
 class UserPreferencesRepository(private val context: Context) {
 
+    internal fun viewportBackupKey(mangaUrl: String) = viewportKey(mangaUrl).name
+
+    suspend fun exportPortablePreferences(mangaUrls: Set<String>? = null): List<com.example.data.backup.PortablePreference> =
+        PortablePreferences.export(context.dataStore.data.first(), mangaUrls?.map(::viewportBackupKey)?.toSet())
+
+    suspend fun applyPortablePreferences(values: List<com.example.data.backup.PortablePreference>, clearKeys: Set<String> = emptySet()) {
+        PortablePreferences.validate(values)
+        context.dataStore.edit { prefs ->
+            clearKeys.forEach { PortablePreferences.remove(prefs, it) }
+            values.forEach { PortablePreferences.put(prefs, it) }
+        }
+    }
+
+    internal suspend fun rollbackPortablePreferences(previous: List<com.example.data.backup.PortablePreference>, keys: Set<String>) {
+        context.dataStore.edit { prefs ->
+            keys.forEach { PortablePreferences.remove(prefs, it) }
+            previous.filter { it.key in keys }.forEach { PortablePreferences.put(prefs, it) }
+        }
+    }
+
     private val favoriteCheckHours = intPreferencesKey("favorite_update_interval_hours")
     val favoriteUpdateIntervalHours: Flow<Int> = context.dataStore.data.map {
         (it[favoriteCheckHours] ?: 12).takeIf { hours -> hours in setOf(0, 6, 12, 24) } ?: 12

@@ -7,7 +7,6 @@ import com.example.data.local.DownloadEntity
 import com.example.data.local.MangaEntity
 import com.example.data.local.ProgressEntity
 import com.example.data.local.SearchHistoryEntity
-import com.example.data.model.ReadingStats
 import com.example.data.repository.MangaRepository
 import com.example.source.ChapterModel
 import com.example.source.GenreCarouselSection
@@ -17,6 +16,7 @@ import com.example.source.CatalogFilters
 import com.example.source.IncludeMode
 import com.example.source.BrowseFilterRequest
 import com.example.source.MangaSource
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -263,9 +263,6 @@ class MangaViewModel(
 
     val searchHistory: StateFlow<List<SearchHistoryEntity>> = repository.recentSearchHistory
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val readingStats: StateFlow<ReadingStats> = repository.readingStats
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReadingStats())
 
     val selectedLanguage: StateFlow<String> = repository.preferencesRepository.selectedLanguage
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "pt-br")
@@ -1001,28 +998,6 @@ class MangaViewModel(
         }
     }
 
-    fun recordReadingSession(
-        mangaTitle: String,
-        chapterTitle: String,
-        genres: List<String>,
-        pagesRead: Int,
-        durationSeconds: Long
-    ) {
-        val currentState = _readerState.value
-        val chapter = currentState.currentChapter ?: return
-        viewModelScope.launch {
-            repository.recordReadingSession(
-                mangaUrl = currentState.mangaUrl,
-                mangaTitle = mangaTitle,
-                chapterId = chapter.id,
-                chapterTitle = chapter.title,
-                genres = genres,
-                pagesRead = pagesRead,
-                durationSeconds = durationSeconds
-            )
-        }
-    }
-
     private var readerJob: Job? = null
     private var readerBookmarksJob: Job? = null
     private var chapterPrefetchJob: Job? = null
@@ -1376,6 +1351,34 @@ class MangaViewModel(
             kotlinx.coroutines.delay(300)
             persistReaderSnapshot(snapshot)
         }
+    }
+
+    suspend fun flushReadingDataForBackup() {
+        scrollSyncJob?.cancelAndJoin()
+        val snapshot = _readerState.value
+        if (snapshot.pages.isEmpty()) return
+        val current = repository.getProgressForManga(snapshot.mangaUrl).first()
+        if (current == null || current.chapterId != snapshot.currentChapter?.id || current.lastPageRead != snapshot.currentPageIndex ||
+            current.totalPages != snapshot.pages.size || current.scrollOffset != snapshot.scrollOffset) {
+            persistReaderSnapshot(snapshot)
+        } else if (snapshot.historyRevision == (historyRevisions[snapshot.mangaUrl] ?: 0L)) {
+            snapshot.viewport?.let { repository.preferencesRepository.saveReaderViewport(snapshot.mangaUrl, it) }
+        }
+    }
+
+    suspend fun prepareForBackupRestore() {
+        readerJob?.cancelAndJoin()
+        chapterPrefetchJob?.cancelAndJoin()
+        readerBookmarksJob?.cancelAndJoin()
+        flushReadingDataForBackup()
+        val previous = _readerState.value
+        historyRevisions[previous.mangaUrl] = (historyRevisions[previous.mangaUrl] ?: 0L) + 1L
+        ++readerRequestId
+        _readerState.value = ReaderUiState()
+        prefetchedChapter = null
+        retryReaderRequest = null
+        // Wait for already running writes. Older queued snapshots fail the revision check above.
+        readerProgressLock.withLock { }
     }
 
     fun flushReaderScrollPosition() {

@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ProgressDao {
+    @Query("SELECT * FROM read_chapters")
+    suspend fun getAllReadChaptersSync(): List<ReadChapterEntity>
+
     @Query("SELECT chapterId FROM read_chapters WHERE mangaUrl = :mangaUrl AND sourceId = :sourceId")
     fun getReadChapterIds(mangaUrl: String, sourceId: String): Flow<List<String>>
 

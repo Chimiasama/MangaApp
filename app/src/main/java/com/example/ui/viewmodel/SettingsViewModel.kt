@@ -15,6 +15,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class BackupUiState(
+    val operation: String? = null,
+    val preview: com.example.data.backup.BackupSummary? = null,
+    val message: String? = null,
+    val isError: Boolean = false
+) { val busy: Boolean get() = operation != null }
+
 sealed class UpdateUiState {
     object Idle : UpdateUiState()
     object Checking : UpdateUiState()
@@ -75,6 +82,73 @@ class SettingsViewModel(
     private val repository: MangaRepository,
     private val preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
+
+    private val _backupUiState = MutableStateFlow(BackupUiState())
+    val backupUiState: StateFlow<BackupUiState> = _backupUiState
+    private var pendingBackup: com.example.data.backup.ReadingBackup? = null
+    private fun backupManager(context: Context) = com.example.data.backup.ReadingBackupManager(
+        com.example.data.local.AppDatabase.getDatabase(context.applicationContext), preferencesRepository)
+
+    fun saveBackup(context: Context, uri: android.net.Uri, beforeSnapshot: suspend () -> Unit = {}) {
+        if (_backupUiState.value.busy) return
+        _backupUiState.value = BackupUiState(operation = "save")
+        viewModelScope.launch {
+            try {
+                beforeSnapshot()
+                val summary = backupManager(context).save(context, uri)
+                _backupUiState.value = BackupUiState(message = "Backup salvo: ${summary.favorites} favorito(s) e ${summary.history} obra(s) no histórico.")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { _backupUiState.value = BackupUiState(); throw cancelled }
+            catch (error: Exception) { backupFailure("Não foi possível salvar o backup. Escolha outro local e tente novamente.", error) }
+        }
+    }
+
+    fun previewBackup(context: Context, uri: android.net.Uri) {
+        if (_backupUiState.value.busy) return
+        pendingBackup = null
+        _backupUiState.value = BackupUiState(operation = "read")
+        viewModelScope.launch {
+            try {
+                val backup = backupManager(context).read(context, uri)
+                pendingBackup = backup
+                _backupUiState.value = BackupUiState(preview = backup.summary())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { _backupUiState.value = BackupUiState(); throw cancelled }
+            catch (error: Exception) { backupFailure("Não foi possível ler este backup. Escolha um arquivo salvo pelo MangaReader.", error) }
+        }
+    }
+
+    fun cancelBackupRestore() {
+        if (_backupUiState.value.busy) return
+        pendingBackup = null
+        _backupUiState.value = BackupUiState()
+    }
+
+    fun restoreBackup(context: Context, beforeRestore: suspend () -> Unit = {}) {
+        val backup = pendingBackup ?: return
+        if (_backupUiState.value.busy) return
+        _backupUiState.value = BackupUiState(operation = "restore")
+        viewModelScope.launch {
+            try {
+                beforeRestore()
+                backupManager(context).restore(backup)
+                pendingBackup = null
+                try {
+                    repository.clearSources()
+                    com.example.source.defaultMangaSources(context.applicationContext.cacheDir).forEach(repository::registerSource)
+                    repository.loadScraperRulesFromJson(preferencesRepository.customRulesJson.first().orEmpty().ifBlank { "[]" })
+                    val hours = preferencesRepository.favoriteUpdateIntervalHours.first()
+                    com.example.data.updates.FavoriteUpdateWork.schedule(context.applicationContext, hours)
+                    if (hours > 0) com.example.data.updates.FavoriteUpdateWork.onOpen(context.applicationContext)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (error: Exception) { android.util.Log.w("ReadingBackup", "Dados restaurados; a atualização das fontes será repetida ao abrir o app", error) }
+                _backupUiState.value = BackupUiState(message = "Backup restaurado. Seus dados foram combinados com os desta instalação.")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { _backupUiState.value = BackupUiState(); throw cancelled }
+            catch (error: Exception) { pendingBackup = null; backupFailure("Não foi possível concluir a restauração. Tente novamente.", error) }
+        }
+    }
+    private fun backupFailure(message: String, error: Exception) {
+        android.util.Log.w("ReadingBackup", message, error)
+        _backupUiState.value = BackupUiState(message = (error as? com.example.data.backup.BackupValidationException)?.message ?: message, isError = true)
+    }
 
     private val _rulesStatus = MutableStateFlow<Boolean?>(null)
     private val _cacheSize = MutableStateFlow("0 B")

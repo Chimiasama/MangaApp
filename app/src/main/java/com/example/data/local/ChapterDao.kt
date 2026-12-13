@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ChapterDao {
+    @Query("SELECT * FROM chapters")
+    suspend fun getAllChaptersSync(): List<ChapterEntity>
+
 
     @Query("SELECT * FROM chapters WHERE mangaUrl = :mangaUrl ORDER BY chapterNumber ASC")
     fun getChaptersForManga(mangaUrl: String): Flow<List<ChapterEntity>>

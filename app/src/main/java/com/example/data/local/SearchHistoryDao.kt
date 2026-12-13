@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SearchHistoryDao {
+    @Query("SELECT * FROM search_history")
+    suspend fun getAllSearchHistorySync(): List<SearchHistoryEntity>
+
 
     @Query("SELECT * FROM search_history ORDER BY timestamp DESC LIMIT 15")
     fun getRecentSearchHistory(): Flow<List<SearchHistoryEntity>>

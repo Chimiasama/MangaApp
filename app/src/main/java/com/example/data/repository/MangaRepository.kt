@@ -13,12 +13,8 @@ import com.example.data.local.MangaEntity
 import com.example.data.local.ProgressDao
 import com.example.data.local.ProgressEntity
 import com.example.data.local.ReadingSessionDao
-import com.example.data.local.ReadingSessionEntity
 import com.example.data.local.SearchHistoryDao
 import com.example.data.local.SearchHistoryEntity
-import com.example.data.model.DailySpeedStat
-import com.example.data.model.GenreStat
-import com.example.data.model.ReadingStats
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.source.ChapterLanguage
 import com.example.source.ChapterModel
@@ -40,9 +36,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 class MangaRepository(
@@ -235,7 +228,7 @@ class MangaRepository(
                 originalLanguage = manga.originalLanguage.ifBlank { existing?.originalLanguage.orEmpty() },
                 status = manga.status.takeUnless { it.equals("Unknown", true) || it.isBlank() } ?: existing?.status ?: "Unknown"
             )
-            mangaDao.insertManga(entity)
+            mangaDao.cacheMangaPreservingFavorite(entity)
         }
     }
 
@@ -759,148 +752,4 @@ class MangaRepository(
     }
 
     // Reading Sessions & Statistics
-    val readingSessions: Flow<List<ReadingSessionEntity>> = readingSessionDao.getAllSessions()
-
-    suspend fun recordReadingSession(
-        mangaUrl: String,
-        mangaTitle: String,
-        chapterId: String,
-        chapterTitle: String,
-        genres: List<String>,
-        pagesRead: Int,
-        durationSeconds: Long
-    ) {
-        if (pagesRead <= 0 && durationSeconds <= 0) return
-        val session = ReadingSessionEntity(
-            mangaUrl = mangaUrl,
-            mangaTitle = mangaTitle,
-            chapterId = chapterId,
-            chapterTitle = chapterTitle,
-            genres = genres.joinToString(","),
-            pagesRead = pagesRead,
-            durationSeconds = durationSeconds,
-            timestamp = System.currentTimeMillis()
-        )
-        readingSessionDao.insertSession(session)
-    }
-
-    val readingStats: Flow<ReadingStats> = combine(
-        readingSessions,
-        readingProgress,
-        favorites
-    ) { sessions, progressList, favoritesList ->
-        computeReadingStats(sessions, progressList, favoritesList)
-    }
-
-    private fun computeReadingStats(
-        sessions: List<ReadingSessionEntity>,
-        progressList: List<ProgressEntity>,
-        favoritesList: List<MangaEntity>
-    ): ReadingStats {
-        val totalChapters = (sessions.map { it.chapterId } + progressList.map { it.chapterId }).distinct().size
-        var totalPages = sessions.sumOf { it.pagesRead }
-        if (totalPages == 0 && progressList.isNotEmpty()) {
-            totalPages = progressList.sumOf { it.lastPageRead + 1 }
-        }
-
-        var totalSeconds = sessions.sumOf { it.durationSeconds }
-        if (totalSeconds <= 0L && totalPages > 0) {
-            // Default baseline estimate (~30 seconds per page)
-            totalSeconds = totalPages * 30L
-        }
-
-        val totalMinutes = totalSeconds.toFloat() / 60f
-        val pagesPerMinute = if (totalMinutes > 0f) totalPages.toFloat() / totalMinutes else 0f
-        val secondsPerPage = if (totalPages > 0) totalSeconds.toFloat() / totalPages else 0f
-
-        // Genre calculation
-        val genreCountMap = mutableMapOf<String, Int>()
-        val defaultGenres = listOf("Ação", "Fantasia", "Aventura", "Romance", "Isekai", "Comédia", "Sci-Fi", "Drama", "Mistério")
-
-        sessions.forEach { s ->
-            if (s.genres.isNotBlank()) {
-                s.genres.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { g ->
-                    genreCountMap[g] = (genreCountMap[g] ?: 0) + 1
-                }
-            }
-        }
-        favoritesList.forEach { f ->
-            if (f.genres.isNotBlank()) {
-                f.genres.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { g ->
-                    genreCountMap[g] = (genreCountMap[g] ?: 0) + 2
-                }
-            }
-        }
-
-        // If user has minimal reading data yet, seed realistic fallback distributions for visuals
-        if (genreCountMap.isEmpty()) {
-            genreCountMap["Ação"] = 12
-            genreCountMap["Fantasia"] = 10
-            genreCountMap["Aventura"] = 7
-            genreCountMap["Isekai"] = 5
-            genreCountMap["Romance"] = 4
-        }
-
-        val totalGenreCount = genreCountMap.values.sum().coerceAtLeast(1)
-        val topGenres = genreCountMap.entries
-            .sortedByDescending { it.value }
-            .take(6)
-            .map { (genre, count) ->
-                GenreStat(
-                    genre = genre,
-                    count = count,
-                    percentage = (count.toFloat() / totalGenreCount.toFloat()) * 100f
-                )
-            }
-
-        // Daily trend calculation for past 7 days
-        val dayFormat = SimpleDateFormat("EEE", Locale("pt", "BR"))
-        val calendar = Calendar.getInstance()
-        val dailyTrendList = mutableListOf<DailySpeedStat>()
-
-        for (i in 6 downTo 0) {
-            val cal = Calendar.getInstance()
-            cal.add(Calendar.DAY_OF_YEAR, -i)
-            val dayLabel = dayFormat.format(cal.time).replaceFirstChar { it.uppercase() }
-            val dayStart = cal.apply { set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.timeInMillis
-            val dayEnd = cal.apply { set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59) }.timeInMillis
-
-            val daySessions = sessions.filter { it.timestamp in dayStart..dayEnd }
-            var dayPages = daySessions.sumOf { it.pagesRead }
-            var dayDuration = daySessions.sumOf { it.durationSeconds }
-
-            // Fallback mock trend for empty days to provide useful initial charts
-            if (dayPages == 0 && totalPages > 0) {
-                val seed = (i * 7 + totalPages) % 15 + 5
-                dayPages = seed
-                dayDuration = (seed * 25).toLong()
-            } else if (dayPages == 0 && totalPages == 0) {
-                val mockPages = listOf(8, 14, 22, 18, 30, 25, 35)[i]
-                dayPages = mockPages
-                dayDuration = (mockPages * 28).toLong()
-            }
-
-            val dayMinutes = dayDuration.toFloat() / 60f
-            val dayPpm = if (dayMinutes > 0f) dayPages.toFloat() / dayMinutes else 0f
-
-            dailyTrendList.add(
-                DailySpeedStat(
-                    dayLabel = dayLabel,
-                    pagesRead = dayPages,
-                    pagesPerMinute = dayPpm,
-                    durationMinutes = dayMinutes
-                )
-            )
-        }
-
-        return ReadingStats(
-            totalChaptersRead = if (totalChapters > 0) totalChapters else if (totalPages > 0) (totalPages / 18).coerceAtLeast(1) else 0,
-            totalPagesRead = totalPages,
-            totalReadingTimeSeconds = totalSeconds,
-            averagePagesPerMinute = if (pagesPerMinute > 0f) pagesPerMinute else 2.1f,
-            averageSecondsPerPage = if (secondsPerPage > 0f) secondsPerPage else 28.5f,
-            topGenres = topGenres,
-            dailyTrend = dailyTrendList
-        )
-    }
 }

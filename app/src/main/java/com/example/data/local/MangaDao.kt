@@ -33,6 +33,13 @@ interface MangaDao {
     @Query("SELECT * FROM manga_favorites WHERE sourceId = :sourceId ORDER BY addedTimestamp DESC")
     suspend fun getCachedMangasBySourceSync(sourceId: String): List<MangaEntity>
 
+    @androidx.room.Transaction
+    suspend fun cacheMangaPreservingFavorite(manga: MangaEntity) {
+        val current = getMangaByUrlSync(manga.url)
+        insertManga(manga.copy(isFavorite = current?.isFavorite ?: false,
+            addedTimestamp = current?.addedTimestamp ?: manga.addedTimestamp))
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertManga(manga: MangaEntity)
 

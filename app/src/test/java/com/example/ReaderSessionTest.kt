@@ -57,6 +57,26 @@ class ReaderSessionTest {
                 MangaViewModel(repository, loadBrowseOnInit = false, readerPages = loader) as T
         })[MangaViewModel::class.java]
 
+    @Test fun `backup preparation keeps an unchanged history timestamp and restored progress survives reopening`() = runBlocking {
+        val vm = model { _, _ -> (0..9).map { "page:$it" } }
+        vm.openReader(manga, chapters[0], chapters)
+        withTimeout(10_000) { vm.readerUiState.first { it.currentChapter?.id == "1" && !it.isLoading } }
+        vm.updateReaderPageIndex(2)
+        vm.flushReaderScrollPosition()
+        val current = withTimeout(10_000) { database.progressDao().getProgressForManga(manga.url).first { it?.lastPageRead == 2 } }!!
+        database.progressDao().saveProgress(current.copy(timestamp = 100))
+        vm.flushReadingDataForBackup()
+        assertEquals(100L, database.progressDao().getProgressForMangaSync(manga.url)!!.timestamp)
+        vm.prepareForBackupRestore()
+        val backup = com.example.data.backup.ReadingBackup(com.example.data.backup.BACKUP_FORMAT, 1, 200, "1.4.0",
+            progress = listOf(current.copy(lastPageRead = 8, timestamp = 200)))
+        com.example.data.backup.ReadingBackupManager(database, preferences).restore(backup)
+        vm.openReader(manga, chapters[0], chapters)
+        val restored = withTimeout(10_000) { vm.readerUiState.first { it.currentChapter?.id == "1" && !it.isLoading } }
+        assertEquals(8, restored.currentPageIndex)
+        assertEquals(200L, database.progressDao().getProgressForMangaSync(manga.url)!!.timestamp)
+    }
+
     @Test fun `only reaching the final page records completion and rereading keeps it`() = runBlocking {
         val vm = model { _, _ -> listOf("a", "b", "c") }
         vm.openReader(manga, chapters[0], chapters)

@@ -149,6 +149,14 @@ fun MangaApp(
         }
     }
 
+    val createBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) settingsViewModel.saveBackup(downloadContext.applicationContext, uri, mangaViewModel::flushReadingDataForBackup)
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) settingsViewModel.previewBackup(downloadContext.applicationContext, uri)
+    }
+    val backupState by settingsViewModel.backupUiState.collectAsStateWithLifecycle()
+
     val favorites by mangaViewModel.favorites.collectAsStateWithLifecycle()
     fun toggleFavorite(manga: MangaModel) {
         if (favorites.none { it.url == manga.url }) requestNotifications()
@@ -187,7 +195,6 @@ fun MangaApp(
         }
     }
     val bookmarks by mangaViewModel.bookmarks.collectAsStateWithLifecycle()
-    val stats by mangaViewModel.readingStats.collectAsStateWithLifecycle()
     val selectedLanguage by mangaViewModel.selectedLanguage.collectAsStateWithLifecycle()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -452,7 +459,6 @@ fun MangaApp(
                     history = history,
                     downloads = downloads,
                     bookmarks = bookmarks,
-                    stats = stats,
                     onMangaClick = { manga ->
                         mangaViewModel.openMangaDetails(manga)
                         navController.navigate(MangaDestinations.DETAIL)
@@ -494,6 +500,11 @@ fun MangaApp(
             composable(MangaDestinations.SETTINGS) {
                 val context = LocalContext.current
                 SettingsScreen(
+                    backupState = backupState,
+                    onSaveBackup = { createBackup.launch("MangaReader-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.json") },
+                    onOpenBackup = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+                    onRestoreBackup = { settingsViewModel.restoreBackup(context.applicationContext, mangaViewModel::prepareForBackupRestore) },
+                    onCancelBackupRestore = settingsViewModel::cancelBackupRestore,
                     onFavoriteUpdateIntervalChanged = { hours ->
                         if (hours > 0) requestNotifications()
                         settingsViewModel.setFavoriteUpdateIntervalHours(hours)

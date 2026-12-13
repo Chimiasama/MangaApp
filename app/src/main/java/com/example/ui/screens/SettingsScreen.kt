@@ -100,6 +100,11 @@ import coil.compose.AsyncImage
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    backupState: com.example.ui.viewmodel.BackupUiState = com.example.ui.viewmodel.BackupUiState(),
+    onSaveBackup: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
+    onRestoreBackup: () -> Unit = {},
+    onCancelBackupRestore: () -> Unit = {},
     onSaveRulesJson: (String) -> Unit,
     onFavoriteUpdateIntervalChanged: (Int) -> Unit = {},
     onThemeModeSelected: (String) -> Unit = {},
@@ -134,6 +139,24 @@ fun SettingsScreen(
         onRefreshCacheSize()
     }
 
+    backupState.preview?.let { summary ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onCancelBackupRestore,
+            title = { Text("Restaurar backup?") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Arquivo de " + java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.forLanguageTag("pt-BR")).format(java.util.Date(summary.createdAt)))
+                Text("${summary.favorites} favorito(s) · ${summary.history} obra(s) no histórico · ${summary.readChapters} capítulo(s) lido(s) · ${summary.bookmarks} marcador(es)")
+                Text("Os dados serão combinados com os atuais. O progresso mais recente será mantido. As configurações incluídas no arquivo serão aplicadas.")
+            } },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = onRestoreBackup, modifier = Modifier.testTag("confirm_restore_backup")) { Text("Restaurar") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = onCancelBackupRestore) { Text("Cancelar") } })
+    }
+    if (backupState.busy) androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(when (backupState.operation) { "save" -> "Salvando backup…"; "read" -> "Lendo backup…"; else -> "Restaurando dados…" }) },
+        text = { CircularProgressIndicator() }, confirmButton = {})
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -150,6 +173,18 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        com.example.ui.components.DisclosureSection("Backup e restauração", "Salve seus dados para outra instalação") {
+            Text("Salva favoritos, histórico, última página, posição de leitura, capítulos lidos, marcadores, buscas e configurações em um arquivo JSON. Guarde o arquivo fora da pasta do aplicativo antes de desinstalar.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+            Text("Os arquivos dos capítulos baixados ficam na exportação ZIP da Biblioteca.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onSaveBackup, enabled = !backupState.busy, modifier = Modifier.weight(1f).testTag("save_user_backup")) { Text("Salvar backup") }
+                OutlinedButton(onClick = onOpenBackup, enabled = !backupState.busy, modifier = Modifier.weight(1f).testTag("open_user_backup")) { Text("Restaurar backup") }
+            }
+            backupState.message?.let { Text(it, color = if (backupState.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp).testTag("backup_message")) }
+        }
         com.example.ui.components.DisclosureSection("Tela inicial", "Organize suas seções") {
             com.example.ui.components.HomeSectionsEditor(state.homeSections, homeSources, onHomeSectionsChanged)
             Spacer(Modifier.height(16.dp))

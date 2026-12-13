@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
@@ -88,7 +87,6 @@ import com.example.data.local.BookmarkEntity
 import com.example.data.local.DownloadEntity
 import com.example.data.local.MangaEntity
 import com.example.data.local.ProgressEntity
-import com.example.data.model.ReadingStats
 import com.example.source.ChapterModel
 import com.example.source.MangaModel
 import com.example.ui.components.MangaCard
@@ -102,7 +100,6 @@ fun LibraryScreen(
     history: List<ProgressEntity>,
     downloads: List<DownloadEntity>,
     bookmarks: List<BookmarkEntity> = emptyList(),
-    stats: ReadingStats = ReadingStats(),
     onMangaClick: (MangaModel) -> Unit,
     onContinueReading: (ProgressEntity) -> Unit,
     onReadDownloadedChapter: (MangaModel, ChapterModel) -> Unit,
@@ -126,16 +123,16 @@ fun LibraryScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
-            selectedTab = requestedTab.coerceIn(0, 4)
+            selectedTab = requestedTab.coerceIn(0, 3)
             onRequestedTabConsumed()
         }
     }
+    val visibleTab = selectedTab.takeIf { it in 0..3 } ?: 0
     val tabs = listOf(
         "Favoritos (${favorites.size})",
         "Marcadores (${bookmarks.size})",
         "Histórico",
-        "Downloads (${downloads.size})",
-        "Estatísticas"
+        "Downloads (${downloads.size})"
     )
 
     Column(
@@ -178,12 +175,12 @@ fun LibraryScreen(
 
         ScrollableTabRow(
             edgePadding = 0.dp,
-            selectedTabIndex = selectedTab,
+            selectedTabIndex = visibleTab,
             containerColor = MaterialTheme.colorScheme.surface,
             contentColor = PrimaryPurple,
             indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
-                    modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                    modifier = Modifier.tabIndicatorOffset(tabPositions[visibleTab]),
                     color = PrimaryPurple
                 )
             }
@@ -194,10 +191,10 @@ fun LibraryScreen(
                     1 -> Icons.Default.Bookmark
                     2 -> Icons.Default.History
                     3 -> Icons.Default.Download
-                    else -> Icons.Default.AutoGraph
+                    else -> Icons.Default.Download
                 }
                 Tab(
-                    selected = selectedTab == index,
+                    selected = visibleTab == index,
                     onClick = { selectedTab = index },
                     modifier = Modifier.testTag("library_tab_$index"),
                     text = {
@@ -222,7 +219,7 @@ fun LibraryScreen(
         }
 
         AnimatedContent(
-            targetState = selectedTab,
+            targetState = visibleTab,
             transitionSpec = {
                 fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
             },
@@ -257,7 +254,6 @@ fun LibraryScreen(
                     deletionError = downloadDeletionError,
                     onExportDownloads = onExportDownloads
                 )
-                4 -> StatsDashboardScreen(stats = stats)
             }
         }
     }
