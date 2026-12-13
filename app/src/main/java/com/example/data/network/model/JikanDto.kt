@@ -18,7 +18,13 @@ data class JikanMangaDataDto(
     val title: String? = null,
     val score: Double? = null,
     val synopsis: String? = null,
-    val images: JikanImagesDto? = null
+    val images: JikanImagesDto? = null,
+    @Json(name = "title_english") val titleEnglish: String? = null,
+    @Json(name = "title_japanese") val titleJapanese: String? = null,
+    @Json(name = "title_synonyms") val titleSynonyms: List<String>? = emptyList(),
+    val titles: List<JikanTitleDto>? = emptyList(),
+    val type: String? = null,
+    val published: JikanPublishedDto? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -69,3 +75,10 @@ data class MalRecommendationItem(
     val imageUrl: String,
     val votes: Int = 0
 )
+
+@JsonClass(generateAdapter = true)
+data class JikanTitleDto(val type: String? = null, val title: String? = null)
+@JsonClass(generateAdapter = true)
+data class JikanPublishedDto(val from: String? = null)
+@JsonClass(generateAdapter = true)
+data class JikanMangaDetailsResponse(val data: JikanMangaDataDto? = null)

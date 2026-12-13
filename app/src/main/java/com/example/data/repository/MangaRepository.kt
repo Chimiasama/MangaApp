@@ -51,6 +51,17 @@ class MangaRepository(
     val appContext: android.content.Context? = null
 ) {
 
+    private val synopsisRepository by lazy {
+        com.example.data.synopsis.MangaSynopsisRepository(
+            com.example.data.network.RetrofitClient.jikanApiService,
+            com.example.data.synopsis.OnDeviceSynopsisTranslator(),
+            appContext?.let { com.example.data.synopsis.FileSynopsisCache(java.io.File(it.filesDir, "synopsis_pt_v1")) }
+                ?: com.example.data.synopsis.MemorySynopsisCache(),
+            details = { getMangaDetails(it.url, it.sourceId) },
+            sourceName = { sourceRegistry[it]?.name ?: "Fonte da obra" })
+    }
+    suspend fun getPortugueseSynopsis(manga: MangaModel) = synopsisRepository.load(manga)
+
     fun isNetworkAvailable(): Boolean {
         val context = appContext ?: return true
         val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
@@ -443,6 +454,7 @@ class MangaRepository(
             val networkManga = source.getMangaDetails(mangaUrl)
             cacheMangaToDb(listOf(networkManga))
             networkManga
+        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
         } catch (e: Exception) {
             val cached = mangaDao.getMangaByUrlSync(mangaUrl)
             if (cached != null) {

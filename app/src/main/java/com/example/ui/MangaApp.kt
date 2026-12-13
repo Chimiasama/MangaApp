@@ -279,6 +279,17 @@ fun MangaApp(
     )
 
     val browsingWithKeyboard = currentRoute == MangaDestinations.SEARCH && WindowInsets.isImeVisible
+    val synopsisPreview by mangaViewModel.synopsisPreview.collectAsStateWithLifecycle()
+    val previewFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val previewKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.example.ui.components.LocalSynopsisPreview provides { manga, anchor ->
+            previewFocus.clearFocus()
+            previewKeyboard?.hide()
+            mangaViewModel.openSynopsis(manga, anchor)
+        }
+    ) {
+    com.example.ui.components.SynopsisPreview(synopsisPreview, mangaViewModel::closeSynopsis, mangaViewModel::retrySynopsis)
     Scaffold(
         bottomBar = {
             if (currentRoute in bottomNavRoutes && !browsingWithKeyboard) {
@@ -551,6 +562,7 @@ fun MangaApp(
                 MangaDetailScreen(
                     onChapterReadChanged = mangaViewModel::setChapterRead,
                     onRetryChapters = mangaViewModel::retryDetailChapters,
+                    onRetrySynopsis = mangaViewModel::retryDetailSynopsis,
                     diagnosticsEnabled = settingsState.connectionDiagnosticsEnabled,
                     state = detailState,
                     onAuthorMangaClick = { mangaViewModel.openMangaDetails(it, detailState.chapterLanguage) },
@@ -636,5 +648,6 @@ fun MangaApp(
                 )
             }
         }
+    }
     }
 }

@@ -46,7 +46,8 @@ data class MangaDexMangaAttributesDto(
     val originalLanguage: String? = null,
     val updatedAt: String? = null,
     val contentRating: String? = null,
-    val tags: List<MangaDexTagDto>? = emptyList()
+    val tags: List<MangaDexTagDto>? = emptyList(),
+    val links: Map<String, String?>? = emptyMap()
 )
 
 @JsonClass(generateAdapter = true)

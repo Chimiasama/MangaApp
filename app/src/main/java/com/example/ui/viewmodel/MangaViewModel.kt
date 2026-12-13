@@ -39,6 +39,7 @@ import com.example.ui.reader.adjacentChapter
 
 import com.example.data.network.RetrofitClient
 import com.example.data.network.model.MalRecommendationItem
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -94,7 +95,10 @@ data class MangaDetailUiState(
     val chapterError: String? = null,
     val chapterErrorDetails: String? = null,
     val chapterLanguage: String = "pt-br",
-    val authorSuggestions: com.example.source.AuthorSuggestions = com.example.source.AuthorSuggestions()
+    val authorSuggestions: com.example.source.AuthorSuggestions = com.example.source.AuthorSuggestions(),
+    val synopsis: com.example.data.synopsis.PortugueseSynopsis? = null,
+    val synopsisLoading: Boolean = false,
+    val synopsisError: String? = null
 )
 
 data class ReaderUiState(
@@ -158,8 +162,68 @@ class MangaViewModel(
     },
     private val connectionDiagnosticRunner: suspend () -> String = {
         com.example.data.network.MangaDexConnectionDiagnostic().run()
-    }
+    },
+    private val synopsisLoader: suspend (MangaModel) -> com.example.data.synopsis.PortugueseSynopsis = repository::getPortugueseSynopsis
 ) : ViewModel() {
+
+    private data class DetailSynopsis(val key: String = "", val value: com.example.data.synopsis.PortugueseSynopsis? = null,
+        val loading: Boolean = false, val error: String? = null)
+    private val _detailSynopsis = MutableStateFlow(DetailSynopsis())
+    private var detailSynopsisJob: Job? = null
+
+    fun retryDetailSynopsis() { _detailManga.value?.let(::loadDetailSynopsis) }
+    private fun loadDetailSynopsis(manga: MangaModel) {
+        val key = "${manga.sourceId}:${manga.url}"
+        detailSynopsisJob?.cancel()
+        _detailSynopsis.value = DetailSynopsis(key, loading = true)
+        detailSynopsisJob = viewModelScope.launch {
+            try {
+                val value = kotlinx.coroutines.withTimeout(120_000) { withContext(Dispatchers.IO) { synopsisLoader(manga) } }
+                if (_detailSynopsis.value.key == key) _detailSynopsis.value = DetailSynopsis(key, value)
+            } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                if (_detailSynopsis.value.key == key) _detailSynopsis.value = DetailSynopsis(key, error = "A sinopse em português demorou para ficar pronta. Tente novamente.")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                android.util.Log.w("Synopsis", "Falha ao preparar a sinopse da obra", error)
+                if (_detailSynopsis.value.key == key) _detailSynopsis.value = DetailSynopsis(key, error = "Sinopse em português indisponível no momento.")
+            }
+        }
+    }
+
+    private val _synopsisPreview = MutableStateFlow(com.example.ui.components.SynopsisUiState())
+    val synopsisPreview: StateFlow<com.example.ui.components.SynopsisUiState> = _synopsisPreview
+    private var synopsisJob: Job? = null
+    private var synopsisRequest = 0L
+
+    fun openSynopsis(manga: MangaModel, anchor: androidx.compose.ui.unit.IntRect) {
+        val request = ++synopsisRequest
+        synopsisJob?.cancel()
+        if (detailSynopsisJob?.isActive == true) {
+            detailSynopsisJob?.cancel()
+            _detailSynopsis.value = _detailSynopsis.value.copy(loading = false, error = "Toque para tentar a sinopse em português novamente.")
+        }
+        _synopsisPreview.value = com.example.ui.components.SynopsisUiState(manga, anchor, loading = true)
+        synopsisJob = viewModelScope.launch {
+            try {
+                val synopsis = kotlinx.coroutines.withTimeout(120_000) { withContext(Dispatchers.IO) { synopsisLoader(manga) } }
+                if (request == synopsisRequest) {
+                    _synopsisPreview.value = com.example.ui.components.SynopsisUiState(manga, anchor, synopsis = synopsis)
+                    if (_detailSynopsis.value.key == "${manga.sourceId}:${manga.url}")
+                        _detailSynopsis.value = DetailSynopsis(_detailSynopsis.value.key, synopsis)
+                }
+            } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+                if (request == synopsisRequest) _synopsisPreview.value = com.example.ui.components.SynopsisUiState(manga, anchor,
+                    error = "A sinopse em português demorou para ficar pronta. Confira a conexão e tente novamente.")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                android.util.Log.w("Synopsis", "Não foi possível preparar a sinopse em português", error)
+                if (request == synopsisRequest) _synopsisPreview.value = com.example.ui.components.SynopsisUiState(manga, anchor,
+                    error = "Não foi possível carregar a sinopse em português. Confira a conexão e tente novamente.")
+            }
+        }
+    }
+    fun closeSynopsis() { ++synopsisRequest; synopsisJob?.cancel(); _synopsisPreview.value = com.example.ui.components.SynopsisUiState() }
+    fun retrySynopsis() { _synopsisPreview.value.let { it.manga?.let { manga -> openSynopsis(manga, it.anchor) } } }
 
     private var filterPreviewJob: Job? = null
     private val _filterPreview = MutableStateFlow(FilterPreviewState())
@@ -352,6 +416,11 @@ class MangaViewModel(
         chapterError = error?.let { "Não foi possível carregar os capítulos. Verifique a conexão e tente novamente." },
         chapterErrorDetails = error) }
         .combine(_detailChapterLanguage) { state, language -> state.copy(chapterLanguage = language) }
+        .combine(_detailSynopsis) { state, synopsis ->
+            val matches = synopsis.key == state.manga?.let { "${it.sourceId}:${it.url}" }
+            state.copy(synopsis = synopsis.value.takeIf { matches }, synopsisLoading = matches && synopsis.loading,
+                synopsisError = synopsis.error.takeIf { matches })
+        }
         .combine(authorSuggestions) { state, suggestions -> state.copy(authorSuggestions =
             suggestions.takeIf { it.mangaUrl == state.manga?.url && it.sourceId == state.manga?.sourceId }
                 ?: com.example.source.AuthorSuggestions()) }
@@ -690,6 +759,10 @@ class MangaViewModel(
     private var detailMalJob: Job? = null
 
     fun openMangaDetails(manga: MangaModel, language: String? = null) {
+        closeSynopsis()
+        detailSynopsisJob?.cancel()
+        _detailSynopsis.value = DetailSynopsis()
+        if (repository.appContext != null) loadDetailSynopsis(manga)
         detailFavoriteJob?.cancel()
         detailProgressJob?.cancel()
         detailMalJob?.cancel()

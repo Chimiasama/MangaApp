@@ -1,4 +1,6 @@
 [versions]
+mlkitTranslate = "17.0.3"
+mlkitLanguageId = "17.0.6"
 agp = "9.5.1"
 coreKtx = "1.18.0"
 junit = "4.13.2"
@@ -46,6 +48,8 @@ workRuntime = "2.12.0"
 
 
 [libraries]
+mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkitTranslate" }
+mlkit-language-id = { module = "com.google.mlkit:language-id", version.ref = "mlkitLanguageId" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

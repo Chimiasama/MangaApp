@@ -16,7 +16,9 @@ data class MangaModel(
     val updatedAt: String = "",
     val rating: Double? = null,
     val contentRating: String? = null,
-    val authorIds: List<String> = emptyList()
+    val authorIds: List<String> = emptyList(),
+    val malId: Int? = null,
+    val alternativeTitles: List<String> = emptyList()
 )
 
 /**

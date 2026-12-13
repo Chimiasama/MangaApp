@@ -1,7 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.unit.IntRect
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +52,7 @@ import coil.compose.AsyncImage
 import com.example.source.MangaModel
 import com.example.ui.theme.CrimsonRed
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MangaCard(
     manga: MangaModel,
@@ -53,11 +62,22 @@ fun MangaCard(
     showSource: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val preview = LocalSynopsisPreview.current
+    val haptic = LocalHapticFeedback.current
+    var bounds by remember(manga.url) { mutableStateOf(IntRect.Zero) }
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onClick() }
+            .onGloballyPositioned { coordinates ->
+                val rect = coordinates.boundsInWindow()
+                bounds = IntRect(rect.left.roundToInt(), rect.top.roundToInt(), rect.right.roundToInt(), rect.bottom.roundToInt())
+            }
+            .combinedClickable(onClick = onClick, onLongClickLabel = if (preview != null) "Ver sinopse em português" else null,
+                onLongClick = preview?.let { show -> {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    show(manga, bounds)
+                } })
             .testTag("manga_card_${manga.id}"),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)

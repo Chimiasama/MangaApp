@@ -107,6 +107,7 @@ fun MangaDetailScreen(
     onSearchRecommendation: (String) -> Unit = {},
     onChapterReadChanged: (ChapterModel, Boolean) -> Unit = { _, _ -> },
     onRetryChapters: () -> Unit = {},
+    onRetrySynopsis: () -> Unit = {},
     diagnosticsEnabled: Boolean = false,
     onOpenDownloads: () -> Unit = {},
     isEnqueueingDownloads: Boolean = false,
@@ -314,7 +315,7 @@ fun MangaDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = cleanDescription(manga.description),
+                        text = state.synopsis?.text ?: if (state.synopsisLoading) "Preparando sinopse em português…" else state.synopsisError ?: "Sinopse em português indisponível no momento.",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 20.sp,
@@ -326,6 +327,8 @@ fun MangaDetailScreen(
                         Text(if (synopsisExpanded) "Ler menos" else "Ler sinopse completa")
                     }
 
+                    state.synopsis?.let { com.example.ui.components.SynopsisAttribution(it) }
+                    if (state.synopsisError != null) TextButton(onClick = onRetrySynopsis) { Text("Tentar sinopse novamente") }
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // Reading progress resume banner if available

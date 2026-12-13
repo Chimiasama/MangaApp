@@ -103,7 +103,7 @@ object RetrofitClient {
     }
 
     val jikanApiService: JikanApiService by lazy {
-        jikanRetrofit.create(JikanApiService::class.java)
+        RateLimitedJikanService(jikanRetrofit.create(JikanApiService::class.java))
     }
 
     fun createServiceForBaseUrl(baseUrl: String): RemoteMangaApiService {

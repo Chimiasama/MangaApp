@@ -177,7 +177,10 @@ object MangaDexMapper {
             originalLanguage = dto.attributes?.originalLanguage.orEmpty(),
             year = dto.attributes?.year,
             updatedAt = dto.attributes?.updatedAt.orEmpty(),
-            contentRating = dto.attributes?.contentRating?.lowercase()
+            contentRating = dto.attributes?.contentRating?.lowercase(),
+            malId = dto.attributes?.links?.get("mal")?.toIntOrNull()?.takeIf { it > 0 },
+            alternativeTitles = (dto.attributes?.title.orEmpty().values + dto.attributes?.altTitles.orEmpty().flatMap { it.values })
+                .filter { it.isNotBlank() }.distinct()
         )
     }
 

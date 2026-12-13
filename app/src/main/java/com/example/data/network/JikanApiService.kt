@@ -18,6 +18,9 @@ interface JikanApiService {
         @Query("limit") limit: Int = 1
     ): JikanSearchMangaResponse
 
+    @GET("manga/{id}")
+    suspend fun getManga(@Path("id") malId: Int): com.example.data.network.model.JikanMangaDetailsResponse
+
     @GET("manga/{id}/recommendations")
     suspend fun getRecommendations(
         @Path("id") malId: Int
