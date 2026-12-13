@@ -98,7 +98,8 @@ data class MangaDetailUiState(
     val authorSuggestions: com.example.source.AuthorSuggestions = com.example.source.AuthorSuggestions(),
     val synopsis: com.example.data.synopsis.PortugueseSynopsis? = null,
     val synopsisLoading: Boolean = false,
-    val synopsisError: String? = null
+    val synopsisError: String? = null,
+    val needsTranslationModel: Boolean = false
 )
 
 data class ReaderUiState(
@@ -167,7 +168,7 @@ class MangaViewModel(
 ) : ViewModel() {
 
     private data class DetailSynopsis(val key: String = "", val value: com.example.data.synopsis.PortugueseSynopsis? = null,
-        val loading: Boolean = false, val error: String? = null)
+        val loading: Boolean = false, val error: String? = null, val needsModel: Boolean = false)
     private val _detailSynopsis = MutableStateFlow(DetailSynopsis())
     private var detailSynopsisJob: Job? = null
 
@@ -180,6 +181,8 @@ class MangaViewModel(
             try {
                 val value = kotlinx.coroutines.withTimeout(120_000) { withContext(Dispatchers.IO) { synopsisLoader(manga) } }
                 if (_detailSynopsis.value.key == key) _detailSynopsis.value = DetailSynopsis(key, value)
+            } catch (missing: com.example.data.synopsis.TranslationModelRequiredException) {
+                if (_detailSynopsis.value.key == key) _detailSynopsis.value = DetailSynopsis(key, error = missing.message, needsModel = true)
             } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                 if (_detailSynopsis.value.key == key) _detailSynopsis.value = DetailSynopsis(key, error = "A sinopse em português demorou para ficar pronta. Tente novamente.")
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -211,6 +214,9 @@ class MangaViewModel(
                     if (_detailSynopsis.value.key == "${manga.sourceId}:${manga.url}")
                         _detailSynopsis.value = DetailSynopsis(_detailSynopsis.value.key, synopsis)
                 }
+            } catch (missing: com.example.data.synopsis.TranslationModelRequiredException) {
+                if (request == synopsisRequest) _synopsisPreview.value = com.example.ui.components.SynopsisUiState(manga, anchor,
+                    error = missing.message, needsTranslationModel = true)
             } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                 if (request == synopsisRequest) _synopsisPreview.value = com.example.ui.components.SynopsisUiState(manga, anchor,
                     error = "A sinopse em português demorou para ficar pronta. Confira a conexão e tente novamente.")
@@ -419,7 +425,7 @@ class MangaViewModel(
         .combine(_detailSynopsis) { state, synopsis ->
             val matches = synopsis.key == state.manga?.let { "${it.sourceId}:${it.url}" }
             state.copy(synopsis = synopsis.value.takeIf { matches }, synopsisLoading = matches && synopsis.loading,
-                synopsisError = synopsis.error.takeIf { matches })
+                synopsisError = synopsis.error.takeIf { matches }, needsTranslationModel = matches && synopsis.needsModel)
         }
         .combine(authorSuggestions) { state, suggestions -> state.copy(authorSuggestions =
             suggestions.takeIf { it.mangaUrl == state.manga?.url && it.sourceId == state.manga?.sourceId }

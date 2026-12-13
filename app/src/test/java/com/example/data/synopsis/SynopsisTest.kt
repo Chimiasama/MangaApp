@@ -45,6 +45,22 @@ class SynopsisTest {
         assertEquals(first, repository.load(manga.copy(url = "/outra", sourceId = "mangadex", malId = 107562)))
         assertEquals(listOf(107562), api.ids); assertEquals(0, api.searches); assertEquals(1, translations)
     }
+    @Test fun `original Portuguese is returned before contacting MAL or needing a model`() = runBlocking {
+        val api = Api().apply { fail = true }
+        val translator = object : SynopsisTranslator {
+            override suspend fun originalPortuguese(text: String) = PortugueseText(text, false)
+            override suspend fun toPortuguese(text: String, languageHint: String?): PortugueseText = error("Should use original")
+        }
+        val result = repo(api, translator).load(manga.copy(description = "Uma apotecária resolve mistérios."))
+        assertEquals("Uma apotecária resolve mistérios.", result.text)
+        assertFalse(result.translated); assertEquals(0, api.searches)
+    }
+    @Test fun `missing English model is preserved when MAL has a synopsis but provider has none`() = runBlocking {
+        val api = Api(listOf(JikanMangaDataDto(1, title = manga.title, synopsis = "An English synopsis.")))
+        try { repo(api, SynopsisTranslator { _, _ -> throw TranslationModelRequiredException() }).load(manga)
+            fail("Must offer model download")
+        } catch (_: TranslationModelRequiredException) { }
+    }
     @Test fun `aliases match manga but never similar titles or a novel`() {
         val alias = JikanMangaDataDto(1, title = "Another name", titleEnglish = "The Apothecary Diaries", type = "Manga")
         val work = manga.copy(alternativeTitles = listOf("The Apothecary Diaries"))

@@ -108,6 +108,8 @@ fun MangaDetailScreen(
     onChapterReadChanged: (ChapterModel, Boolean) -> Unit = { _, _ -> },
     onRetryChapters: () -> Unit = {},
     onRetrySynopsis: () -> Unit = {},
+    translationModelState: com.example.data.synopsis.TranslationModelUiState = com.example.data.synopsis.TranslationModelUiState(),
+    onDownloadTranslationModel: () -> Unit = {},
     diagnosticsEnabled: Boolean = false,
     onOpenDownloads: () -> Unit = {},
     isEnqueueingDownloads: Boolean = false,
@@ -328,7 +330,8 @@ fun MangaDetailScreen(
                     }
 
                     state.synopsis?.let { com.example.ui.components.SynopsisAttribution(it) }
-                    if (state.synopsisError != null) TextButton(onClick = onRetrySynopsis) { Text("Tentar sinopse novamente") }
+                    if (state.needsTranslationModel) com.example.ui.components.TranslationModelControls(translationModelState, onDownloadTranslationModel)
+                    if (state.synopsisError != null && (!state.needsTranslationModel || translationModelState.status == com.example.data.synopsis.TranslationModelStatus.READY)) TextButton(onClick = onRetrySynopsis) { Text("Tentar sinopse novamente") }
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // Reading progress resume banner if available

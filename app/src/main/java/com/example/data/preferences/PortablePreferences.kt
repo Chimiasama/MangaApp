@@ -13,7 +13,7 @@ import org.json.JSONObject
 /** Explicit allowlist: never export URI permissions, debug flags or a source's browser session. */
 object PortablePreferences {
     private val strings = setOf("theme_mode", "reader_mode", "reader_orientation", "selected_language", "reader_background_color",
-        "home_sections_v1", "custom_rules_json", "github_repo", "reader_bar_size", "reader_slider_position")
+        "home_sections_v1", "custom_rules_json", "reader_bar_size", "reader_slider_position")
     private val booleans = setOf("default_fullscreen_reader", "reader_invert_colors", "page_preload_enabled", "battery_saver_enabled",
         "auto_clean_cache_enabled", "auto_clean_downloads_enabled", "keep_favorites_downloads", "reader_stepped_zoom", "reader_extra_info")
     private val integers = setOf("reader_controls_timeout", "battery_saver_dim_percent", "auto_clean_cache_days", "favorite_update_interval_hours")
@@ -34,6 +34,11 @@ object PortablePreferences {
     fun validate(values: List<PortablePreference>) {
         val moshi by lazy { Moshi.Builder().add(KotlinJsonAdapterFactory()).build() }
         values.forEach { p ->
+            // Backups from 1.4/1.5 can contain this retired preference. Accept it, never restore it.
+            if (p.key == "github_repo") {
+                requireBackup(p.kind == "string" && p.value.length <= 2_000_000, "Configuração antiga inválida.")
+                return@forEach
+            }
             requireBackup(kind(p.key) == p.kind && p.value.length <= 2_000_000, "Configuração de backup inválida.")
             when (p.kind) {
                 "boolean" -> requireBackup(p.value in setOf("true", "false"), "Configuração booleana inválida.")
@@ -77,6 +82,7 @@ object PortablePreferences {
         }
     }
     fun put(prefs: MutablePreferences, p: PortablePreference) {
+        if (p.key == "github_repo") return
         when (p.kind) {
             "string" -> prefs[stringPreferencesKey(p.key)] = p.value
             "boolean" -> prefs[booleanPreferencesKey(p.key)] = p.value.toBooleanStrict()

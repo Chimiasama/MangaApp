@@ -1,6 +1,8 @@
-# Publicação e atualizações pelo GitHub
+# Compilação e publicação do APK
 
-O app consulta `repos/Chimiasama/MangaApp/releases/latest`, compara a tag com `BuildConfig.VERSION_NAME` e oferece o APK anexado. Um artefato de Actions sozinho não entra nessa consulta. Toda versão publicada precisa aumentar `versionName` e `versionCode`.
+A partir da versão 1.5.1, o app não consulta Releases, não oferece download de atualização e não tem configuração de repositório. A transferência dos dados entre instalações é feita em Ajustes → Backup e restauração. Backups das versões 1.4/1.5 continuam aceitos; a antiga configuração de repositório é ignorada e não volta a ser exportada.
+
+Os workflows abaixo servem somente ao desenvolvimento e à geração manual do APK. A instalação é feita pelo usuário, fora do aplicativo. Novos APKs continuam aumentando `versionName` e `versionCode`.
 
 ## Assinatura fixa, sem Secret obrigatório
 
@@ -33,4 +35,4 @@ gh workflow run release.yml --repo Chimiasama/MangaApp --ref main -f tag_name=v1
 
 O workflow publica uma Release estável, marcada como Latest, com o APK e a tag da versão. Também pode ser acionado por tags `v*`; commits comuns não publicam mais cópias com o mesmo número de versão e um hash no final.
 
-No celular: Ajustes → Atualizações → Verificar atualizações no GitHub. O repositório padrão é `chimiasama/MangaApp`. O download usa o APK público da Release, sem login necessário no telefone. A instalação ainda exige a confirmação normal do Android.
+Para trocar de instalação, salve primeiro um backup em Ajustes → Backup e restauração. Depois da instalação, use a mesma área para selecionar o arquivo e conferir a prévia antes de restaurar.

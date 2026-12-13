@@ -22,14 +22,6 @@ data class BackupUiState(
     val isError: Boolean = false
 ) { val busy: Boolean get() = operation != null }
 
-sealed class UpdateUiState {
-    object Idle : UpdateUiState()
-    object Checking : UpdateUiState()
-    data class Available(val info: com.example.data.updater.AppReleaseInfo) : UpdateUiState()
-    object UpToDate : UpdateUiState()
-    data class Error(val message: String) : UpdateUiState()
-}
-
 data class SettingsUiState(
     val customRulesJson: String = "",
     val rulesUpdateSuccess: Boolean? = null,
@@ -53,8 +45,6 @@ data class SettingsUiState(
     val homeSections: List<com.example.home.HomeSection> = com.example.home.HomeSections.defaults,
     val favoriteUpdateIntervalHours: Int = 12,
     val nsfwEnabled: Boolean = false,
-    val githubRepo: String = com.example.data.updater.AppUpdateManager.DEFAULT_REPO,
-    val updateUiState: UpdateUiState = UpdateUiState.Idle,
     val exportFolderUri: String? = null,
     val exportFolderLabel: String = "Downloads (ou escolher ao exportar)"
 )
@@ -80,8 +70,16 @@ private data class SettingsUiFlags(
 
 class SettingsViewModel(
     private val repository: MangaRepository,
-    private val preferencesRepository: UserPreferencesRepository
+    private val preferencesRepository: UserPreferencesRepository,
+    private val translationModels: com.example.data.synopsis.TranslationModelController? = repository.appContext?.let { com.example.data.synopsis.PersistentTranslationModels(it) }
 ) : ViewModel() {
+
+    val translationModelState = (translationModels?.state ?: kotlinx.coroutines.flow.flowOf(
+        com.example.data.synopsis.TranslationModelUiState(com.example.data.synopsis.TranslationModelStatus.MISSING)))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.data.synopsis.TranslationModelUiState())
+    fun downloadTranslationModel() { translationModels?.download() }
+    fun refreshTranslationModel() { translationModels?.refresh() }
+
 
     private val _backupUiState = MutableStateFlow(BackupUiState())
     val backupUiState: StateFlow<BackupUiState> = _backupUiState
@@ -154,7 +152,6 @@ class SettingsViewModel(
     private val _cacheSize = MutableStateFlow("0 B")
     private val _downloadsSize = MutableStateFlow("0 B")
     private val _totalStorage = MutableStateFlow("0 B")
-    private val _updateUiState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         combine(
@@ -224,8 +221,7 @@ class SettingsViewModel(
     }.combine(preferencesRepository.autoCleanCacheDays) { state, days -> state.copy(autoCleanCacheDays = days)
     }.combine(preferencesRepository.autoCleanDownloadsEnabled) { state, enabled -> state.copy(autoCleanDownloadsEnabled = enabled)
     }.combine(preferencesRepository.keepFavoritesDownloads) { state, keep -> state.copy(keepFavoritesDownloads = keep)
-    }.combine(preferencesRepository.githubRepo) { state, repo -> state.copy(githubRepo = repo)
-    }.combine(_updateUiState) { state, updateState -> state.copy(updateUiState = updateState)
+
     }.combine(preferencesRepository.exportTreeUri) { state, treeUri ->
         val ctx = repository.appContext
         val label = if (ctx != null) {
@@ -240,24 +236,6 @@ class SettingsViewModel(
         initialValue = SettingsUiState()
     )
 
-    fun checkForUpdates(repoOverride: String? = null) {
-        viewModelScope.launch {
-            _updateUiState.value = UpdateUiState.Checking
-            val targetRepo = repoOverride?.trim()?.ifBlank { null }
-                ?: preferencesRepository.githubRepo.first()
-            val result = com.example.data.updater.AppUpdateManager.checkForUpdates(targetRepo)
-            result.onSuccess { release ->
-                if (release.isUpdateAvailable) {
-                    _updateUiState.value = UpdateUiState.Available(release)
-                } else {
-                    _updateUiState.value = UpdateUiState.UpToDate
-                }
-            }.onFailure { error ->
-                _updateUiState.value = UpdateUiState.Error(error.message ?: "Falha ao verificar atualizações no GitHub.")
-            }
-        }
-    }
-
     fun setFavoriteUpdateIntervalHours(hours: Int) {
         viewModelScope.launch {
             preferencesRepository.setFavoriteUpdateIntervalHours(hours)
@@ -266,16 +244,6 @@ class SettingsViewModel(
                 if (hours > 0) com.example.data.updates.FavoriteUpdateWork.onOpen(it)
             }
         }
-    }
-
-    fun setGithubRepo(repo: String) {
-        viewModelScope.launch {
-            preferencesRepository.setGithubRepo(repo)
-        }
-    }
-
-    fun clearUpdateState() {
-        _updateUiState.value = UpdateUiState.Idle
     }
 
     fun setExportFolderUri(context: Context, uri: android.net.Uri?) {

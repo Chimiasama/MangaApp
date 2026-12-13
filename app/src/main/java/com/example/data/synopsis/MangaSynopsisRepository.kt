@@ -26,17 +26,25 @@ class MangaSynopsisRepository(
         val key = "${manga.sourceId}:${manga.url}"
         cache.get(key)?.let { return@withLock it }
         manga.malId?.let { cache.get("mal:$it") }?.let { return@withLock it }
+        val original = cleanSynopsis(manga.description).takeIf { it.isNotBlank() }
+            ?.let { text -> optional { translator.originalPortuguese(text) } }
+        if (original != null) return@withLock PortugueseSynopsis(original.text, sourceName(manga.sourceId), false)
+            .also { save(key, it) }
         var enriched = manga
         if (manga.sourceId == "mangadex" && manga.malId == null) {
             enriched = optional { withTimeoutOrNull(15_000) { details(manga) } } ?: manga
         }
         val cached = enriched.malId?.let { cache.get("mal:$it") }
         if (cached != null) { save(key, cached); return@withLock cached }
-        val candidate = optional { findMalManga(enriched) }
+        val candidate = optional { withTimeoutOrNull(8_000) { findMalManga(enriched) } }
         val malText = candidate?.synopsis?.let(::cleanSynopsis).orEmpty()
+        var missingModel: TranslationModelRequiredException? = null
         if (malText.isNotBlank()) {
             // A translation failure never causes foreign MAL text to be shown as Portuguese.
-            val result = optional { translator.toPortuguese(malText, "en") }
+            val result = optional {
+                try { translator.toPortuguese(malText, "en") }
+                catch (missing: TranslationModelRequiredException) { missingModel = missing; null }
+            }
             if (result != null) {
                 currentCoroutineContext().ensureActive()
                 return@withLock PortugueseSynopsis(result.text, "MyAnimeList", result.translated, candidate!!.malId)
@@ -45,8 +53,10 @@ class MangaSynopsisRepository(
         }
         if (cleanSynopsis(enriched.description).isBlank()) enriched = optional { details(enriched) } ?: enriched
         val description = cleanSynopsis(enriched.description)
-        if (description.isBlank()) throw IOException("Sinopse indisponível para esta obra.")
-        val result = translator.toPortuguese(description, null)
+        if (description.isBlank()) throw (missingModel ?: IOException("Sinopse indisponível para esta obra."))
+        val result = try { translator.toPortuguese(description, null) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { throw (missingModel ?: error) }
         currentCoroutineContext().ensureActive()
         PortugueseSynopsis(result.text, sourceName(manga.sourceId), result.translated).also { save(key, it) }
     }

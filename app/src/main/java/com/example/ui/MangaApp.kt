@@ -280,6 +280,10 @@ fun MangaApp(
 
     val browsingWithKeyboard = currentRoute == MangaDestinations.SEARCH && WindowInsets.isImeVisible
     val synopsisPreview by mangaViewModel.synopsisPreview.collectAsStateWithLifecycle()
+    val translationModelState by settingsViewModel.translationModelState.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        settingsViewModel.refreshTranslationModel()
+    }
     val previewFocus = androidx.compose.ui.platform.LocalFocusManager.current
     val previewKeyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -289,7 +293,8 @@ fun MangaApp(
             mangaViewModel.openSynopsis(manga, anchor)
         }
     ) {
-    com.example.ui.components.SynopsisPreview(synopsisPreview, mangaViewModel::closeSynopsis, mangaViewModel::retrySynopsis)
+    com.example.ui.components.SynopsisPreview(synopsisPreview, mangaViewModel::closeSynopsis, mangaViewModel::retrySynopsis,
+        translationModelState, settingsViewModel::downloadTranslationModel)
     Scaffold(
         bottomBar = {
             if (currentRoute in bottomNavRoutes && !browsingWithKeyboard) {
@@ -511,6 +516,8 @@ fun MangaApp(
             composable(MangaDestinations.SETTINGS) {
                 val context = LocalContext.current
                 SettingsScreen(
+                    translationModelState = translationModelState,
+                    onDownloadTranslationModel = settingsViewModel::downloadTranslationModel,
                     backupState = backupState,
                     onSaveBackup = { createBackup.launch("MangaReader-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.json") },
                     onOpenBackup = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
@@ -541,9 +548,6 @@ fun MangaApp(
                     onBatterySaverToggled = { enabled -> settingsViewModel.setBatterySaverEnabled(enabled) },
                     onBatterySaverDimPercentChanged = { percent -> settingsViewModel.setBatterySaverDimPercent(percent) },
                     onNsfwToggled = { enabled -> settingsViewModel.setNsfwEnabled(enabled) },
-                    onCheckForUpdates = { repo -> settingsViewModel.checkForUpdates(repo) },
-                    onSetGithubRepo = { repo -> settingsViewModel.setGithubRepo(repo) },
-                    onClearUpdateState = { settingsViewModel.clearUpdateState() },
                     onChooseExportFolder = { pickExportFolderLauncher.launch(null) },
                     onClearExportFolder = { settingsViewModel.setExportFolderUri(context, null) }
                 )
@@ -560,6 +564,8 @@ fun MangaApp(
             ) {
                 val context = LocalContext.current
                 MangaDetailScreen(
+                    translationModelState = translationModelState,
+                    onDownloadTranslationModel = settingsViewModel::downloadTranslationModel,
                     onChapterReadChanged = mangaViewModel::setChapterRead,
                     onRetryChapters = mangaViewModel::retryDetailChapters,
                     onRetrySynopsis = mangaViewModel::retryDetailSynopsis,

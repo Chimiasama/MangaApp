@@ -59,6 +59,13 @@ class SynopsisViewModelTest {
         withTimeout(10_000) { finished.await() }; delay(50)
         assertNull(vm.synopsisPreview.value.manga); assertNull(vm.synopsisPreview.value.synopsis)
     }
+    @Test fun `missing model offers a download instead of a generic connection failure`() = runBlocking {
+        val vm = model { throw com.example.data.synopsis.TranslationModelRequiredException() }
+        vm.openSynopsis(manga, IntRect.Zero)
+        val result = withTimeout(10_000) { vm.synopsisPreview.first { it.needsTranslationModel } }
+        assertFalse(result.loading); assertNull(result.synopsis)
+        assertTrue(result.error!!.contains("Baixe o tradutor"))
+    }
     @Test fun `failed preview exposes Portuguese retry and retry loads the same cover`() = runBlocking {
         var attempts = 0
         val vm = model {

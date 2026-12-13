@@ -30,7 +30,8 @@ data class SynopsisUiState(
     val anchor: IntRect = IntRect.Zero,
     val loading: Boolean = false,
     val synopsis: PortugueseSynopsis? = null,
-    val error: String? = null
+    val error: String? = null,
+    val needsTranslationModel: Boolean = false
 )
 
 internal class SynopsisPositionProvider(private val anchor: IntRect, private val margin: Int, private val top: Int = margin, private val bottom: Int = margin) : PopupPositionProvider {
@@ -51,7 +52,9 @@ internal class SynopsisPositionProvider(private val anchor: IntRect, private val
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SynopsisPreview(state: SynopsisUiState, onDismiss: () -> Unit, onRetry: () -> Unit) {
+fun SynopsisPreview(state: SynopsisUiState, onDismiss: () -> Unit, onRetry: () -> Unit,
+    modelState: com.example.data.synopsis.TranslationModelUiState = com.example.data.synopsis.TranslationModelUiState(),
+    onDownloadModel: () -> Unit = {}) {
     val manga = state.manga ?: return
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -82,9 +85,6 @@ fun SynopsisPreview(state: SynopsisUiState, onDismiss: () -> Unit, onRetry: () -
                             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                             Text("Preparando sinopse em português…", style = MaterialTheme.typography.bodyMedium)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text("Na primeira tradução, pode ser necessário baixar o modelo de idioma.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     state.synopsis != null -> {
                         SelectionContainer(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -95,7 +95,12 @@ fun SynopsisPreview(state: SynopsisUiState, onDismiss: () -> Unit, onRetry: () -
                     }
                     else -> {
                         Text(state.error ?: "Sinopse indisponível no momento.", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End).testTag("retry_synopsis")) { Text("Tentar novamente") }
+                        if (state.needsTranslationModel) {
+                            Spacer(Modifier.height(8.dp))
+                            TranslationModelControls(modelState, onDownloadModel)
+                        }
+                        if (!state.needsTranslationModel || modelState.status == com.example.data.synopsis.TranslationModelStatus.READY)
+                            TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End).testTag("retry_synopsis")) { Text("Tentar novamente") }
                     }
                 }
             }
