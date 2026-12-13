@@ -45,6 +45,13 @@ class ChapterLanguageTest {
         assertEquals(setOf("pt-br", "ru", "en"), chapters.map { it.language }.toSet())
         assertEquals(listOf(emptyList<String>()), requests)
     }
+    @Test fun `Italian selection requests it and excludes chapters in other languages`() = runBlocking {
+        val chapters = source(chapter("italian", "it"), chapter("portuguese", "pt-br"), chapter("english", "en"), chapter("unknown", null))
+            .getChapters("test", "it")
+        assertEquals(listOf("italian"), chapters.map { it.id })
+        assertEquals("it", chapters.single().language)
+        assertEquals(listOf(listOf("it")), requests)
+    }
     @Test fun `English selection never fills missing chapters from Russian`() = runBlocking {
         val chapters = source(chapter("ru", "ru"), chapter("en", "en", 114)).getChapters("test", "en")
         assertEquals(listOf("en"), chapters.map { it.id })

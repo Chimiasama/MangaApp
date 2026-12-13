@@ -135,7 +135,7 @@ fun BrowseScreen(
     var showFilters by remember { mutableStateOf(false) }
 
     fun filterSummary(source: String, language: String, year: String, filters: CatalogFilters): String {
-        val languageLabel = when (language) { "pt-br" -> "Português"; "en" -> "Inglês"; "es" -> "Espanhol"; "all" -> "Todos"; else -> language }
+        val languageLabel = com.example.ui.components.languageLabel(language)
         val sourceLabel = if (source == "all") "Todas" else state.availableSources.find { it.id == source }?.name ?: source
         val yearLabel = when (year) { "all", "" -> "Todas"; "unknown", "none" -> "Sem data definida"; else -> year.replace("-", "–") }
         val originOptions = com.example.source.CatalogTaxonomy.options.filter { it.group == com.example.source.FilterGroup.ORIGIN }
@@ -288,7 +288,7 @@ fun BrowseScreen(
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.selectedLanguage !in setOf("pt-br", "all")) {
-                    val label = when (state.selectedLanguage) { "pt-br" -> "Português"; "en" -> "Inglês"; "es" -> "Espanhol"; else -> state.selectedLanguage }
+                    val label = com.example.ui.components.languageLabel(state.selectedLanguage)
                     InputChip(selected = false, onClick = { onLanguageSelected("pt-br") }, label = { Text(label) },
                         trailingIcon = { Icon(Icons.Default.Close, "Restaurar idioma padrão", Modifier.size(16.dp)) })
                 }

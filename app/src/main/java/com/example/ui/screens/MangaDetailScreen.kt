@@ -119,6 +119,7 @@ fun MangaDetailScreen(
         "pt", "pt-br", "pt_br" -> "pt-br"
         "en", "en-us" -> "en"
         "es", "es-la", "es-es" -> "es"
+        "it" -> "it"
         "all" -> "all"
         else -> "pt-br"
     }
@@ -665,6 +666,7 @@ fun MangaDetailScreen(
                                     "pt-br" to "🇧🇷 PT-BR",
                                     "en" to "🇺🇸 EN",
                                     "es" to "🇪🇸 ES",
+                                    "it" to "🇮🇹 IT",
                                     "all" to "🌐 Todas"
                                 )
                                 languages.forEach { (code, label) ->
@@ -914,6 +916,7 @@ fun MangaDetailScreen(
                             "pt-br" -> "Português (PT-BR)"
                             "en" -> "Inglês (EN)"
                             "es" -> "Espanhol (ES)"
+                            "it" -> "Italiano (IT)"
                             else -> "Todas as línguas"
                         }
                         Text(
@@ -930,6 +933,7 @@ fun MangaDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -937,6 +941,7 @@ fun MangaDetailScreen(
                                 "pt-br" to "🇧🇷 PT",
                                 "en" to "🇺🇸 EN",
                                 "es" to "🇪🇸 ES",
+                                "it" to "🇮🇹 IT",
                                 "all" to "🌐 Todas"
                             ).forEach { (code, label) ->
                                 FilterChip(

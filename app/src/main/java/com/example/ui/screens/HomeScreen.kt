@@ -45,7 +45,7 @@ fun HomeScreen(
     val languageScroll = rememberLazyListState()
     val genreScroll = rememberLazyListState()
     val quickSources = listOf("all" to "Todas") + availableSources.filter { !it.isNsfw }.map { it.id to it.name }
-    val quickLanguages = listOf("all" to "Todos", "pt-br" to "Português", "en" to "Inglês", "es" to "Espanhol")
+    val quickLanguages = listOf("all" to "Todos") + com.example.ui.components.searchLanguages.filter { it.first != "all" }
     val quickTags = listOf("all" to "Todos", "genre:romance" to "Romance", "theme:ninja" to "Ninja",
         "genre:action" to "Ação", "genre:adventure" to "Aventura", "genre:comedy" to "Comédia",
         "public:shounen" to "Shounen", "genre:drama" to "Drama")

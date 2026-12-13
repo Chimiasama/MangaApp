@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.example.source.*
 import kotlin.math.roundToInt
 
-val searchLanguages = listOf("pt-br" to "Português", "en" to "Inglês", "es" to "Espanhol", "all" to "Todos")
+val searchLanguages = listOf("pt-br" to "Português", "en" to "Inglês", "es" to "Espanhol", "it" to "Italiano", "all" to "Todos")
 fun languageLabel(language: String) = searchLanguages.find { it.first == language }?.second ?: language
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)

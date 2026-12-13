@@ -1,6 +1,8 @@
 package com.example
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.source.ChapterModel
@@ -64,6 +66,24 @@ class ChapterLanguageScreenTest {
         compose.onNodeWithText("Capítulos (1)").performScrollTo().assertExists()
         compose.onNodeWithTag("chapter_item_ru").assertDoesNotExist()
     }
+    @Test fun `Italian chip changes selection and read now opens only the Italian chapter`() {
+        var selected by androidx.compose.runtime.mutableStateOf("pt-br")
+        var opened = ""
+        val italian = ChapterModel("it", "Capitolo 1", "it", 1f, language = "it")
+        compose.setContent {
+            MaterialTheme { MangaDetailScreen(state = MangaDetailUiState(manga = manga, chapters = listOf(portuguese, italian, russian)),
+                downloads = emptyList(), selectedLanguage = selected, onLanguageSelected = { selected = it },
+                onBack = {}, onToggleFavorite = {}, onChapterClick = { opened = it.id }, onDownloadChapter = {}, onDeleteDownload = {}) }
+        }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("filter_chip_it"))
+        compose.onNodeWithTag("filter_chip_it").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("it", selected) }
+        compose.onNodeWithTag("start_reading_button").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("it", opened) }
+        compose.onNodeWithTag("chapter_item_pt").assertDoesNotExist()
+        compose.onNodeWithTag("chapter_item_ru").assertDoesNotExist()
+    }
+
     @Test fun `no Portuguese chapters shows an empty state instead of a foreign read now action`() {
         compose.setContent {
             MaterialTheme { MangaDetailScreen(state = MangaDetailUiState(manga = manga, chapters = listOf(russian)),
