@@ -17,6 +17,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.*
@@ -513,7 +514,7 @@ fun ReaderScreen(
                             Icon(if (pageIndex in state.bookmarkedPages) Icons.Default.Bookmark else Icons.Default.BookmarkBorder, "Marcar página", Modifier.size(20.dp))
                         }
                         IconButton(onClick = { chapters = true; touch() }, modifier = Modifier.size(40.dp).testTag("nav_chapters")) {
-                            Icon(Icons.Default.List, "Lista de capítulos", Modifier.size(20.dp))
+                            Icon(Icons.AutoMirrored.Filled.List, "Lista de capítulos", Modifier.size(20.dp))
                         }
                     }
                     if (sliderOnTop) pageNavigation()

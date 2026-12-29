@@ -6,6 +6,7 @@ import com.example.data.network.model.MangaDexAtHomeChapterDto
 import com.example.data.network.model.MangaDexAtHomeResponse
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
@@ -100,7 +101,7 @@ class MangaDexPageRecoveryTest {
         val registry = MangaDexPageRegistry(load = {
             refreshes++
             throw retrofit2.HttpException(retrofit2.Response.error<Any>(429,
-                okhttp3.ResponseBody.create(null, "limited")))
+                "limited".toResponseBody(null)))
         })
         try {
             val pages = registry.register("chapter", manifest(server))

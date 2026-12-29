@@ -5,14 +5,20 @@ import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
-import coil.util.DebugLogger
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 object ImageCacheConfig {
 
     fun setupCoilImageLoader(context: Context): ImageLoader {
-        val okHttpClient = OkHttpClient.Builder().addInterceptor(com.example.source.SourceHttp.imageHeaders)
-            .addNetworkInterceptor(com.example.source.SourceSessions.headers).build()
+        val okHttpClient = OkHttpClient.Builder()
+            .addInterceptor(com.example.source.SourceHttp.imageHeaders)
+            .addNetworkInterceptor(com.example.source.SourceSessions.headers)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .callTimeout(45, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
 
         return ImageLoader.Builder(context)
             .callFactory(com.example.data.network.MangaDexCallFactory(okHttpClient))
@@ -29,6 +35,7 @@ object ImageCacheConfig {
             }
             .diskCachePolicy(CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
+            .respectCacheHeaders(false) // Reuse cached covers/pages even if a CDN sends short/no-store headers
             .allowRgb565(true) // Reduces bitmap RAM and GPU memory bandwidth by 50% for high battery efficiency
             .crossfade(true)
             .build()
@@ -54,6 +61,7 @@ object ImageCacheConfig {
         }
     }
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     fun clearImageCache(context: Context) {
         try {
             coil.Coil.imageLoader(context).diskCache?.clear()

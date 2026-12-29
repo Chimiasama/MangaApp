@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.source.*
 import kotlinx.coroutines.runBlocking
 import okhttp3.*
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.jsoup.Jsoup
 import org.junit.Assert.*
 import org.junit.Test
@@ -36,7 +37,7 @@ class MangaDashVerificationTest {
         val client = OkHttpClient.Builder().addInterceptor(SourceHttp.imageHeaders).addInterceptor(MangaDashSession.headers).addInterceptor { chain ->
             sent = chain.request()
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(ResponseBody.create(null, "ok")).build()
+                .body("ok".toResponseBody(null)).build()
         }.build()
         client.newCall(Request.Builder().url("https://mangadash.net/capitulo/test/1").build()).execute().close()
         assertEquals("session=legitimate-test-session", sent!!.header("Cookie"))
@@ -47,7 +48,7 @@ class MangaDashVerificationTest {
         val apiClient = OkHttpClient.Builder().addInterceptor(MangaDashSession.headers).addInterceptor { chain ->
             assertEquals("MangaReaderApp/1.1.0", chain.request().header("User-Agent"))
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(ResponseBody.create(null, "ok")).build()
+                .body("ok".toResponseBody(null)).build()
         }.build()
         apiClient.newCall(Request.Builder().url("https://api.mangadex.org/manga").header("User-Agent", "MangaReaderApp/1.1.0").build()).execute().close()
         assertTrue(MangaDashSession.allowedNavigation("https://mangadash.net/capitulo/test/1"))

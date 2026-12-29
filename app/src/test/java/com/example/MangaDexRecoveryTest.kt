@@ -4,6 +4,7 @@ import com.example.data.network.MangaDexCallFactory
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.tls.HandshakeCertificates
@@ -181,7 +182,7 @@ class MangaDexRecoveryTest {
             val get = Request.Builder().url("https://api.mangadex.org:${server.port}/manga").build()
             val canceled = factory.newCall(get).apply { cancel() }
             assertThrows(IOException::class.java) { canceled.execute().close() }
-            val post = get.newBuilder().method("POST", okhttp3.RequestBody.create(null, "payload")).build()
+            val post = get.newBuilder().method("POST", "payload".toRequestBody(null)).build()
             assertThrows(IOException::class.java) { factory.newCall(post).execute().close() }
         } finally { server.shutdown(); base.dispatcher.executorService.shutdown(); base.connectionPool.evictAll() }
     }

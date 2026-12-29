@@ -16,12 +16,28 @@ import kotlin.coroutines.resumeWithException
 object SourceHttp {
     const val USER_AGENT = "Mozilla/5.0 MangaApp/1.1"
     val imageHeaders = Interceptor { chain ->
-        chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
+        val original = chain.request()
+        val builder = original.newBuilder()
+        if (original.header("User-Agent") == null) {
+            builder.header("User-Agent", USER_AGENT)
+        }
+        if (original.header("Accept") == null) {
+            builder.header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+        }
+        if (original.header("Referer") == null && original.url.isHttps) {
+            val host = original.url.host.lowercase()
+            // Avoid sending synthetic Referer to official API hosts that don't expect it.
+            if (!host.startsWith("api.")) {
+                builder.header("Referer", "https://${original.url.host}/")
+            }
+        }
+        chain.proceed(builder.build())
     }
     val client = OkHttpClient.Builder().addInterceptor(imageHeaders)
         .addNetworkInterceptor(SourceSessions.headers)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
-        .callTimeout(30, TimeUnit.SECONDS).build()
+        .callTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true).build()
 
     private val gates = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
     private val lastRequest = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -34,8 +50,29 @@ object SourceHttp {
             val elapsed = (System.nanoTime() - (lastRequest[host] ?: 0L)) / 1_000_000
             if (elapsed < 1500) kotlinx.coroutines.delay(1500 - elapsed)
             lastRequest[host] = System.nanoTime()
-            return request(url)
+            return try {
+                request(url)
+            } catch (e: SourceVerificationRequiredException) {
+                throw e
+            } catch (e: IOException) {
+                if (isTransientFailure(e)) {
+                    kotlinx.coroutines.delay(600)
+                    lastRequest[host] = System.nanoTime()
+                    request(url)
+                } else {
+                    throw e
+                }
+            }
         } finally { gate.unlock() }
+    }
+
+    private fun isTransientFailure(error: IOException): Boolean {
+        val msg = error.message.orEmpty()
+        return msg.contains("HTTP 502") ||
+            msg.contains("HTTP 503") ||
+            msg.contains("HTTP 504") ||
+            msg.contains("timeout", ignoreCase = true) ||
+            msg.contains("reset", ignoreCase = true)
     }
 
     private suspend fun request(url: String): String = suspendCancellableCoroutine { continuation ->
