@@ -106,6 +106,7 @@ fun MangaDetailScreen(
     onDeleteDownload: (String) -> Unit,
     onSearchRecommendation: (String) -> Unit = {},
     onChapterReadChanged: (ChapterModel, Boolean) -> Unit = { _, _ -> },
+    onMarkPreviousRead: (ChapterModel) -> Unit = {},
     onRetryChapters: () -> Unit = {},
     onRetrySynopsis: () -> Unit = {},
     translationModelState: com.example.data.synopsis.TranslationModelUiState = com.example.data.synopsis.TranslationModelUiState(),
@@ -617,6 +618,33 @@ fun MangaDetailScreen(
                                         Text("Baixar (${selectedChapterIds.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                OutlinedButton(
+                                    enabled = selectedChapterIds.isNotEmpty(),
+                                    onClick = {
+                                        val target = visibleChapters
+                                            .filter { it.id in selectedChapterIds }
+                                            .maxByOrNull { it.chapterNumber }
+                                        if (target != null) {
+                                            onMarkPreviousRead(target)
+                                            Toast.makeText(
+                                                context,
+                                                "Marcando capítulos até o ${target.chapterNumber.toString().removeSuffix(".0")} como lidos",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                            isSelectionMode = false
+                                            selectedChapterIds = emptySet()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mark_previous_read_button")
+                                ) {
+                                    Text("Marcar até aqui como lido", fontSize = 12.sp)
+                                }
                             }
                         }
                     } else {
@@ -905,8 +933,13 @@ fun MangaDetailScreen(
                                 Text("Copiar erro completo")
                             }
                         }
-                        TextButton(onClick = onRetryChapters, modifier = Modifier.testTag("retry_chapters")) {
-                            Text("Tentar novamente")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = onRetryChapters, modifier = Modifier.testTag("retry_chapters")) {
+                                Text("Tentar novamente")
+                            }
+                            TextButton(onClick = { onSearchRecommendation(manga.title) }, modifier = Modifier.testTag("search_other_source")) {
+                                Text("Buscar em outra fonte")
+                            }
                         }
                     }
                 }
@@ -931,6 +964,13 @@ fun MangaDetailScreen(
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onSearchRecommendation(manga.title) },
+                            modifier = Modifier.testTag("search_other_source_empty")
+                        ) {
+                            Text("Buscar em outra fonte")
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "Tentar outro idioma:",

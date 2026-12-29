@@ -403,9 +403,15 @@ fun MangaApp(
             popExitTransition = { fadeOut(animationSpec = tween(250)) }
         ) {
             composable(MangaDestinations.BROWSE) {
+                val homeUpdateCounts = favoriteUpdates.values
+                    .filter { it.language == browseState.selectedLanguage }
+                    .groupBy { it.mangaUrl }
+                    .mapValues { (_, entries) -> entries.sumOf { it.pending.size } }
                 HomeScreen(homeState, favorites.map { it.url }.toSet(),
                     onQuickFiltersChanged = mangaViewModel::updateHomeQuickFilters,
                     availableSources = browseState.availableSources,
+                    progressByUrl = history.associateBy { it.mangaUrl },
+                    favoriteUpdateCounts = homeUpdateCounts,
                     onSearch = { navController.navigate(MangaDestinations.SEARCH) { launchSingleTop = true } },
                     onMangaClick = { manga ->
                         mangaViewModel.openMangaDetails(manga, homeState.quickFilters.language.takeIf { homeState.quickFilters.isActive })
@@ -512,6 +518,7 @@ fun MangaApp(
                     onDeleteFavorite = { mangaUrl ->
                         mangaViewModel.removeFavoriteByUrl(mangaUrl)
                     },
+                    onRestoreFavorite = ::toggleFavorite,
                     onBack = if (navigatedToDownloadsFromDetail) {
                         {
                             navigatedToDownloadsFromDetail = false
@@ -576,6 +583,7 @@ fun MangaApp(
                     translationModelState = translationModelState,
                     onDownloadTranslationModel = settingsViewModel::downloadTranslationModel,
                     onChapterReadChanged = mangaViewModel::setChapterRead,
+                    onMarkPreviousRead = mangaViewModel::markPreviousChaptersRead,
                     onRetryChapters = mangaViewModel::retryDetailChapters,
                     onRetrySynopsis = mangaViewModel::retryDetailSynopsis,
                     diagnosticsEnabled = settingsState.connectionDiagnosticsEnabled,

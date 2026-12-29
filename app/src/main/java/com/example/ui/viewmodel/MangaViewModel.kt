@@ -1474,6 +1474,17 @@ class MangaViewModel(
         }
     }
 
+    fun markPreviousChaptersRead(chapter: ChapterModel) {
+        val manga = _detailManga.value ?: return
+        val targets = _detailChapters.value.filter { it.chapterNumber <= chapter.chapterNumber }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            targets.forEach { ch ->
+                repository.markChapterRead(manga.url, manga.sourceId, ch.id)
+            }
+        }
+    }
+
     fun completeReaderChapter(chapterId: String) {
         val state = _readerState.value
         if (state.isLoading || state.pages.isEmpty() || state.currentChapter?.id != chapterId) return

@@ -11,6 +11,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,6 +110,7 @@ fun LibraryScreen(
     onDeleteBookmark: (Long) -> Unit = {},
     onDeleteHistory: (String) -> Unit = {},
     onDeleteFavorite: (String) -> Unit = {},
+    onRestoreFavorite: (MangaModel) -> Unit = {},
     requestedTab: Int? = null,
     onRequestedTabConsumed: () -> Unit = {},
     isEnqueueingDownloads: Boolean = false,
@@ -120,6 +123,8 @@ fun LibraryScreen(
     favoriteUpdateCounts: Map<String, Int> = emptyMap(),
     onExportDownloads: (List<DownloadEntity>) -> Unit = {}
 ) {
+    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -218,18 +223,52 @@ fun LibraryScreen(
             }
         }
 
+        androidx.compose.material3.Scaffold(
+            snackbarHost = { androidx.compose.material3.SnackbarHost(snackbarHostState) },
+            containerColor = Color.Transparent
+        ) { innerPadding ->
         AnimatedContent(
             targetState = visibleTab,
             transitionSpec = {
                 fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(180))
             },
-            label = "library_tab_transition"
+            label = "library_tab_transition",
+            modifier = Modifier.padding(innerPadding)
         ) { targetTab ->
             when (targetTab) {
                 0 -> FavoritesList(
                     favorites = favorites,
                     onMangaClick = onMangaClick,
-                    onDeleteFavorite = onDeleteFavorite,
+                    onDeleteFavorite = { url ->
+                        val removed = favorites.firstOrNull { it.url == url }
+                        onDeleteFavorite(url)
+                        if (removed != null) {
+                            val restoreModel = MangaModel(
+                                url = removed.url,
+                                id = removed.id,
+                                title = removed.title,
+                                coverUrl = removed.coverUrl,
+                                description = removed.description,
+                                genres = if (removed.genres.isBlank()) emptyList() else removed.genres.split(","),
+                                isNsfw = removed.isNsfw,
+                                sourceId = removed.sourceId,
+                                status = removed.status,
+                                originalLanguage = removed.originalLanguage,
+                                year = removed.year
+                            )
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "Removido dos favoritos: ${removed.title}",
+                                    actionLabel = "Desfazer",
+                                    duration = androidx.compose.material3.SnackbarDuration.Short
+                                )
+                                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                    onRestoreFavorite(restoreModel)
+                                }
+                            }
+                        }
+                    },
                     updateCounts = favoriteUpdateCounts
                 )
                 1 -> BookmarksList(
@@ -255,6 +294,7 @@ fun LibraryScreen(
                     onExportDownloads = onExportDownloads
                 )
             }
+        }
         }
     }
 }
@@ -445,38 +485,165 @@ private fun FavoritesList(
             }
         }
     } else {
+        var searchQuery by rememberSaveable { mutableStateOf("") }
+        var filterMode by rememberSaveable { mutableStateOf("all") }
+        var sortMode by rememberSaveable { mutableStateOf("recent") }
+        var showHint by rememberSaveable { mutableStateOf(true) }
+
+        val hasUpdates = remember(favorites, updateCounts) {
+            favorites.any { (updateCounts[it.url] ?: 0) > 0 }
+        }
+        val filtered = remember(favorites, updateCounts, searchQuery, filterMode, sortMode) {
+            val q = searchQuery.trim().lowercase()
+            val base = favorites.filter { entity ->
+                val matchesSearch = q.isEmpty() || entity.title.lowercase().contains(q)
+                val matchesFilter = when (filterMode) {
+                    "updates" -> (updateCounts[entity.url] ?: 0) > 0
+                    "ongoing" -> entity.status.equals("ongoing", ignoreCase = true) || entity.status.contains("andamento", ignoreCase = true)
+                    "completed" -> entity.status.equals("completed", ignoreCase = true) || entity.status.contains("conclu", ignoreCase = true)
+                    else -> true
+                }
+                matchesSearch && matchesFilter
+            }
+            when (sortMode) {
+                "alpha" -> base.sortedBy { it.title.lowercase() }
+                "updates" -> base.sortedByDescending { updateCounts[it.url] ?: 0 }
+                else -> base.sortedByDescending { it.addedTimestamp }
+            }
+        }
+
         Column(modifier = Modifier.fillMaxSize()) {
-            SwipeGestureHintHeader()
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 140.dp),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(favorites) { entity ->
-                    val model = MangaModel(
-                        url = entity.url,
-                        id = entity.id,
-                        title = entity.title,
-                        coverUrl = entity.coverUrl,
-                        description = entity.description,
-                        genres = if (entity.genres.isBlank()) emptyList() else entity.genres.split(","),
-                        isNsfw = entity.isNsfw,
-                        sourceId = entity.sourceId
+            if (showHint) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Swipe, contentDescription = null, tint = PrimaryPurple, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Deslize para remover ou abrir",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    SwipeableLibraryItem(
-                        onDelete = { onDeleteFavorite(entity.url) },
-                        onRefresh = { onMangaClick(model) },
-                        deleteLabel = "Remover",
-                        refreshLabel = "Abrir",
-                        testTag = "favorite_swipe_item_${entity.id}"
+                    TextButton(onClick = { showHint = false }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        Text("OK", fontSize = 11.sp)
+                    }
+                }
+            }
+
+            if (favorites.size >= 4 || searchQuery.isNotBlank()) {
+                androidx.compose.material3.OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Filtrar favoritos") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("favorites_search_input")
+                )
+            }
+
+            if (favorites.size >= 2 || hasUpdates) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = filterMode == "all",
+                        onClick = { filterMode = "all" },
+                        label = { Text("Todos", fontSize = 12.sp) }
+                    )
+                    if (hasUpdates) {
+                        androidx.compose.material3.FilterChip(
+                            selected = filterMode == "updates",
+                            onClick = { filterMode = "updates" },
+                            label = { Text("Novos", fontSize = 12.sp) }
+                        )
+                    }
+                    androidx.compose.material3.FilterChip(
+                        selected = filterMode == "ongoing",
+                        onClick = { filterMode = "ongoing" },
+                        label = { Text("Em andamento", fontSize = 12.sp) }
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = filterMode == "completed",
+                        onClick = { filterMode = "completed" },
+                        label = { Text("Concluídos", fontSize = 12.sp) }
+                    )
+                    TextButton(
+                        onClick = {
+                            sortMode = when (sortMode) {
+                                "recent" -> "alpha"
+                                "alpha" -> if (hasUpdates) "updates" else "recent"
+                                else -> "recent"
+                            }
+                        }
                     ) {
-                        Column {
-                            if ((updateCounts[entity.url] ?: 0) > 0) Text(
-                                if (updateCounts[entity.url] == 1) "1 novo capítulo" else "${updateCounts[entity.url]} novos capítulos", color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(bottom = 4.dp))
-                            MangaCard(manga = model, onClick = { onMangaClick(model) }, isFavorite = true)
+                        Text(
+                            when (sortMode) {
+                                "alpha" -> "Ordem: A–Z"
+                                "updates" -> "Ordem: Novos"
+                                else -> "Ordem: Recentes"
+                            },
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Nenhum favorito corresponde ao filtro.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 140.dp),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(filtered, key = { it.url }) { entity ->
+                        val model = MangaModel(
+                            url = entity.url,
+                            id = entity.id,
+                            title = entity.title,
+                            coverUrl = entity.coverUrl,
+                            description = entity.description,
+                            genres = if (entity.genres.isBlank()) emptyList() else entity.genres.split(","),
+                            isNsfw = entity.isNsfw,
+                            sourceId = entity.sourceId,
+                            status = entity.status,
+                            originalLanguage = entity.originalLanguage,
+                            year = entity.year
+                        )
+                        val newCount = updateCounts[entity.url] ?: 0
+                        SwipeableLibraryItem(
+                            onDelete = { onDeleteFavorite(entity.url) },
+                            onRefresh = { onMangaClick(model) },
+                            deleteLabel = "Remover",
+                            refreshLabel = "Abrir",
+                            testTag = "favorite_swipe_item_${entity.id}"
+                        ) {
+                            MangaCard(
+                                manga = model,
+                                onClick = { onMangaClick(model) },
+                                isFavorite = true,
+                                badgeText = if (newCount > 0) "+$newCount" else null
+                            )
                         }
                     }
                 }

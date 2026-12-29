@@ -60,6 +60,9 @@ fun MangaCard(
     isFavorite: Boolean = false,
     onFavoriteToggle: (() -> Unit)? = null,
     showSource: Boolean = true,
+    badgeText: String? = null,
+    subtitle: String? = null,
+    progressFraction: Float? = null,
     modifier: Modifier = Modifier
 ) {
     val preview = LocalSynopsisPreview.current
@@ -97,25 +100,39 @@ fun MangaCard(
                 )
 
                 // Badges
-                if (showSource) Row(
+                if (showSource || !badgeText.isNullOrBlank()) Row(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
                 ) {
-                    Text(
-                        text = manga.sourceId.uppercase(),
-                        color = Color.White,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                    if (showSource) {
+                        Text(
+                            text = manga.sourceId.uppercase(),
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (!badgeText.isNullOrBlank()) {
+                        if (showSource) Spacer(Modifier.size(4.dp))
+                        Text(
+                            text = badgeText,
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .testTag("manga_badge_${manga.id}")
+                        )
+                    }
                 }
 
                 // Favorite button icon overlay
                 if (onFavoriteToggle != null) {
-                    val haptic = LocalHapticFeedback.current
                     val favScale by animateFloatAsState(
                         targetValue = if (isFavorite) 1.2f else 1.0f,
                         animationSpec = spring(
@@ -150,6 +167,24 @@ fun MangaCard(
                         )
                     }
                 }
+
+                // Optional bottom reading progress bar
+                if (progressFraction != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
+                                .height(4.dp)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                }
             }
 
             Column(modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) {
@@ -163,7 +198,15 @@ fun MangaCard(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

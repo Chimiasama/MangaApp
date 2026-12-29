@@ -36,7 +36,9 @@ fun HomeScreen(
     onMore: (String) -> Unit,
     onRefresh: () -> Unit,
     onContinue: (MangaModel) -> Unit = onMangaClick,
-    onQuickFiltersChanged: (HomeQuickFilters) -> Unit = {}
+    onQuickFiltersChanged: (HomeQuickFilters) -> Unit = {},
+    progressByUrl: Map<String, com.example.data.local.ProgressEntity> = emptyMap(),
+    favoriteUpdateCounts: Map<String, Int> = emptyMap()
 ) {
     val filters = state.quickFilters
     var dimension by rememberSaveable { mutableStateOf("source") }
@@ -143,8 +145,25 @@ fun HomeScreen(
                         }
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(section.items, key = { it.url }) { manga ->
-                                MangaCard(manga, { if (section.isContinueReading) onContinue(manga) else onMangaClick(manga) }, manga.url in favorites,
-                                    { onFavoriteToggle(manga) }, modifier = Modifier.width(135.dp))
+                                val progress = if (section.isContinueReading) progressByUrl[manga.url] else null
+                                val progressFraction = progress?.let { p ->
+                                    if (p.totalPages > 0) ((p.lastPageRead + 1).toFloat() / p.totalPages.toFloat()).coerceIn(0f, 1f) else null
+                                }
+                                val subtitle = progress?.let { p ->
+                                    if (p.totalPages > 0) "${p.chapterTitle} · ${p.lastPageRead + 1}/${p.totalPages}"
+                                    else p.chapterTitle
+                                }
+                                val newCount = favoriteUpdateCounts[manga.url] ?: 0
+                                MangaCard(
+                                    manga = manga,
+                                    onClick = { if (section.isContinueReading) onContinue(manga) else onMangaClick(manga) },
+                                    isFavorite = manga.url in favorites,
+                                    onFavoriteToggle = { onFavoriteToggle(manga) },
+                                    badgeText = if (newCount > 0) "+$newCount" else null,
+                                    subtitle = subtitle,
+                                    progressFraction = progressFraction,
+                                    modifier = Modifier.width(135.dp)
+                                )
                             }
                         }
                     }

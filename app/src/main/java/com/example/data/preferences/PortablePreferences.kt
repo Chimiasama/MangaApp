@@ -19,8 +19,9 @@ object PortablePreferences {
     private val integers = setOf("reader_controls_timeout", "battery_saver_dim_percent", "auto_clean_cache_days", "favorite_update_interval_hours")
     private val floats = setOf("reader_preferred_scale")
     fun isViewport(key: String) = key.matches(Regex("reader_viewport_[a-f0-9]{64}"))
+    fun isMangaLanguage(key: String) = key.matches(Regex("manga_lang_[a-f0-9]{64}"))
     fun kind(key: String): String? = when {
-        key in strings || isViewport(key) -> "string"
+        key in strings || isViewport(key) || isMangaLanguage(key) -> "string"
         key in booleans -> "boolean"
         key in integers -> "int"
         key in floats -> "float"
@@ -70,12 +71,18 @@ object PortablePreferences {
                         val adapter = moshi.adapter<List<SourceRuleConfig>>(Types.newParameterizedType(List::class.java, SourceRuleConfig::class.java))
                         requireBackup((adapter.fromJson(p.value)?.size ?: Int.MAX_VALUE) <= 100, "Regras de fontes inválidas.")
                     }
-                    else -> if (isViewport(p.key)) {
-                        val json = JSONObject(p.value)
-                        requireBackup(json.getString("chapter").isNotBlank() && json.getInt("page") in 0..1_000_000, "Posição de leitura inválida.")
-                        requireBackup(json.optDouble("scale", 1.0).let { it.isFinite() && it in 1.0..4.5 } &&
-                            json.optDouble("offset", 0.0).let { it.isFinite() && it in 0.0..1.0 } &&
-                            listOf("x", "y").all { key -> json.optDouble(key, 0.0).let { it.isFinite() && it in -1.0..1.0 } }, "Posição de leitura inválida.")
+                    else -> when {
+                        isViewport(p.key) -> {
+                            val json = JSONObject(p.value)
+                            requireBackup(json.getString("chapter").isNotBlank() && json.getInt("page") in 0..1_000_000, "Posição de leitura inválida.")
+                            requireBackup(json.optDouble("scale", 1.0).let { it.isFinite() && it in 1.0..4.5 } &&
+                                json.optDouble("offset", 0.0).let { it.isFinite() && it in 0.0..1.0 } &&
+                                listOf("x", "y").all { key -> json.optDouble(key, 0.0).let { it.isFinite() && it in -1.0..1.0 } }, "Posição de leitura inválida.")
+                        }
+                        isMangaLanguage(p.key) -> requireBackup(
+                            p.value == "all" || p.value.matches(Regex("[a-zA-Z]{2,3}([-_][a-zA-Z]{2,3})?")),
+                            "Idioma por obra inválido."
+                        )
                     }
                 }
             }

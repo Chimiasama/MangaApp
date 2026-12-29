@@ -184,6 +184,7 @@ fun ReaderScreen(
             else -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
         }
         activity?.window?.let { window ->
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 if (fullscreen) hide(WindowInsetsCompat.Type.systemBars()) else show(WindowInsetsCompat.Type.systemBars())
@@ -191,7 +192,10 @@ fun ReaderScreen(
         }
         onDispose {
             oldOrientation?.let { activity?.requestedOrientation = it }
-            activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+            activity?.window?.let {
+                it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                WindowCompat.getInsetsController(it, it.decorView).show(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
