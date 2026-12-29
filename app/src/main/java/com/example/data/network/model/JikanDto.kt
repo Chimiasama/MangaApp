@@ -14,14 +14,14 @@ data class JikanSearchMangaResponse(
 
 @JsonClass(generateAdapter = true)
 data class JikanMangaDataDto(
-    @Json(name = "mal_id") val malId: Int,
+    @param:Json(name = "mal_id") val malId: Int,
     val title: String? = null,
     val score: Double? = null,
     val synopsis: String? = null,
     val images: JikanImagesDto? = null,
-    @Json(name = "title_english") val titleEnglish: String? = null,
-    @Json(name = "title_japanese") val titleJapanese: String? = null,
-    @Json(name = "title_synonyms") val titleSynonyms: List<String>? = emptyList(),
+    @param:Json(name = "title_english") val titleEnglish: String? = null,
+    @param:Json(name = "title_japanese") val titleJapanese: String? = null,
+    @param:Json(name = "title_synonyms") val titleSynonyms: List<String>? = emptyList(),
     val titles: List<JikanTitleDto>? = emptyList(),
     val type: String? = null,
     val published: JikanPublishedDto? = null
@@ -42,9 +42,9 @@ data class JikanImagesDto(
 
 @JsonClass(generateAdapter = true)
 data class JikanImageFormatDto(
-    @Json(name = "image_url") val imageUrl: String? = null,
-    @Json(name = "small_image_url") val smallImageUrl: String? = null,
-    @Json(name = "large_image_url") val largeImageUrl: String? = null
+    @param:Json(name = "image_url") val imageUrl: String? = null,
+    @param:Json(name = "small_image_url") val smallImageUrl: String? = null,
+    @param:Json(name = "large_image_url") val largeImageUrl: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -60,7 +60,7 @@ data class JikanRecommendationDto(
 
 @JsonClass(generateAdapter = true)
 data class JikanEntryDto(
-    @Json(name = "mal_id") val malId: Int,
+    @param:Json(name = "mal_id") val malId: Int,
     val url: String? = null,
     val images: JikanImagesDto? = null,
     val title: String? = null

@@ -22,7 +22,7 @@ data class KitsuMangaAttributes(
     val averageRating: String? = null,
     val subtype: String? = null,
     val status: String? = null,
-    @Json(name = "posterImage") val posterImage: KitsuImageDto? = null
+    @param:Json(name = "posterImage") val posterImage: KitsuImageDto? = null
 )
 
 @JsonClass(generateAdapter = true)
