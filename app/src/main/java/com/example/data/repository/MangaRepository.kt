@@ -18,7 +18,6 @@ import com.example.data.local.SearchHistoryEntity
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.source.ChapterLanguage
 import com.example.source.ChapterModel
-import com.example.source.ComickSource
 import com.example.source.ConsumetMangaSource
 import com.example.source.DynamicJsoupSource
 import com.example.source.MangaDexSource
@@ -379,26 +378,49 @@ class MangaRepository(
 
         val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
 
-        var lastFailure: Exception? = null
-        var completedSources = 0
-        val results = mutableListOf<MangaModel>()
-        for (src in sourcesToFetch) {
-            try {
-                val list = src.searchManga(query, language)
-                val filtered = list.filter { manga ->
-                    if (manga.isNsfw || manga.genres.any { g -> adultTags.contains(g.trim().lowercase()) }) return@filter false
-                    true
+        val perSourceTimeoutMs = 15_000L
+        val responses = kotlinx.coroutines.coroutineScope {
+            sourcesToFetch.map { src ->
+                async {
+                    try {
+                        val list = kotlinx.coroutines.withTimeout(perSourceTimeoutMs) {
+                            src.searchManga(query, language)
+                        }
+                        val filtered = list.filter { manga ->
+                            !manga.isNsfw && manga.genres.none { g -> adultTags.contains(g.trim().lowercase()) }
+                        }
+                        cacheMangaToDb(filtered)
+                        Result.success(filtered)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        // Treat coroutine timeout as a per-source failure, but propagate caller cancellation.
+                        if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                            Result.failure<List<MangaModel>>(cancelled)
+                        } else {
+                            throw cancelled
+                        }
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        Result.failure<List<MangaModel>>(e)
+                    }
                 }
-                results.addAll(filtered)
-                completedSources++
-                cacheMangaToDb(filtered)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                lastFailure = e
-                e.printStackTrace()
-            }
+            }.awaitAll()
         }
+
+        val lastFailure = responses.lastOrNull { it.isFailure }?.exceptionOrNull()
+        val queryLower = query.trim().lowercase(Locale.getDefault())
+        val results = responses
+            .mapNotNull { it.getOrNull() }
+            .flatten()
+            .distinctBy { it.sourceId to it.url }
+            .sortedBy { manga ->
+                val titleLower = manga.title.trim().lowercase(Locale.getDefault())
+                when {
+                    titleLower == queryLower -> 0
+                    titleLower.startsWith(queryLower) -> 1
+                    titleLower.contains(queryLower) -> 2
+                    else -> 3
+                }
+            }
 
         if (results.isEmpty() && query.isNotBlank()) {
             if (!allowCachedFallback) {
@@ -410,7 +432,6 @@ class MangaRepository(
             } else {
                 mangaDao.getAllCachedMangasSync()
             }
-            val queryLower = query.lowercase(Locale.getDefault())
             val matched = cachedEntities.filter { entity ->
                 if (MangaDexSource.isLegacyStarterRecord(entity.sourceId, entity.coverUrl, entity.originalLanguage, entity.status)) return@filter false
                 if (entity.isNsfw || entity.genres.split(",").any { g -> adultTags.contains(g.trim().lowercase()) }) return@filter false
@@ -636,11 +657,12 @@ class MangaRepository(
             url.contains("lermanga", ignoreCase = true) -> "ler_manga"
             url.contains("manga-easy", ignoreCase = true) -> "manga_easy"
             url.contains("scansraw", ignoreCase = true) -> "scans_raw"
-            url.contains("comick", ignoreCase = true) -> "comick"
             url.contains("consumet", ignoreCase = true) -> "consumet"
             url.contains("mangadex", ignoreCase = true) -> "mangadex"
             url.contains("mangadash", ignoreCase = true) -> "mangadash"
             url.contains("mangaflix", ignoreCase = true) -> "mangaflix"
+            url.contains("atsu.moe", ignoreCase = true) -> "atsumaru"
+            url.contains("geasscomics", ignoreCase = true) -> "geasscomics"
             else -> null
         }
     }

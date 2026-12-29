@@ -66,7 +66,6 @@ object RetrofitClient {
     }
 
     const val CONSUMET_BASE_URL = "https://api.consumet.org/"
-    const val COMICK_BASE_URL = "https://api.comick.app/"
 
     val consumetRetrofit: Retrofit by lazy {
         Retrofit.Builder()
@@ -80,19 +79,20 @@ object RetrofitClient {
         consumetRetrofit.create(ConsumetApiService::class.java)
     }
 
-    val comickRetrofit: Retrofit by lazy {
+    const val JIKAN_BASE_URL = "https://api.jikan.moe/v4/"
+    const val KITSU_BASE_URL = "https://kitsu.io/api/edge/"
+
+    val kitsuRetrofit: Retrofit by lazy {
         Retrofit.Builder()
-            .baseUrl(COMICK_BASE_URL)
+            .baseUrl(KITSU_BASE_URL)
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
     }
 
-    val comickApiService: ComickApiService by lazy {
-        comickRetrofit.create(ComickApiService::class.java)
+    val kitsuApiService: KitsuApiService by lazy {
+        kitsuRetrofit.create(KitsuApiService::class.java)
     }
-
-    const val JIKAN_BASE_URL = "https://api.jikan.moe/v4/"
 
     val jikanRetrofit: Retrofit by lazy {
         Retrofit.Builder()

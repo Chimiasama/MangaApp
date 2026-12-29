@@ -46,7 +46,9 @@ class MangaDexSource(
             "pt-br" -> listOf("pt-br", "pt")
             "en" -> listOf("en")
             "es" -> listOf("es-la", "es")
-            else -> null
+            "it" -> listOf("it")
+            "all", "" -> null
+            else -> listOf(language)
         }
 
         val response = mangaDexCatalogRequest {
@@ -55,18 +57,7 @@ class MangaDexSource(
                 orderFollowedCount = "desc", includes = listOf("cover_art", "author")
             )
         }
-        val data = response.data.orEmpty()
-        if (data.isEmpty() && targetLanguages != null) {
-            val globalResponse = runCatching {
-                mangaDexCatalogRequest {
-                    apiService.getMangaList(
-                        limit = 50, orderFollowedCount = "desc", includes = listOf("cover_art", "author")
-                    )
-                }
-            }.getOrNull()
-            return@withContext (globalResponse?.data ?: emptyList()).map { it.toMangaModel(baseUrl, id) }
-        }
-        data.map { it.toMangaModel(baseUrl, id) }
+        response.data.orEmpty().map { it.toMangaModel(baseUrl, id) }
     }
 
     override val filterSupportNote = "MangaDex fornece gêneros, temas, formatos, público editorial, origem e publicação. A classificação depende das etiquetas de cada obra."
@@ -163,7 +154,9 @@ class MangaDexSource(
             "pt-br" -> listOf("pt-br", "pt")
             "en" -> listOf("en")
             "es" -> listOf("es-la", "es")
-            else -> null
+            "it" -> listOf("it")
+            "all", "" -> null
+            else -> listOf(language)
         }
 
         var lastFailure: Exception? = null
@@ -185,8 +178,8 @@ class MangaDexSource(
             emptyList()
         }
 
-        // 2. If empty, fall back to global title search (allowing English, Japanese, and Romanized titles)
-        if (dtos.isEmpty()) {
+        // 2. If empty (and the first request succeeded with a language filter), fall back to global title search
+        if (dtos.isEmpty() && lastFailure == null && targetLanguages != null) {
             dtos = try {
                 val responseGlobal = apiService.getMangaList(
                     title = trimmed,

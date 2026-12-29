@@ -541,6 +541,17 @@ fun ReaderScreen(
                 Button(onClick = onRetryChapter, modifier = Modifier.testTag("retry_chapter")) { Text("Tentar novamente") }
                 if (state.pages.isNotEmpty()) TextButton(onClick = { chapters = true }) { Text("Escolher outro capítulo") }
             }
+        } else if (!state.isLoading && state.pages.isEmpty()) Surface(
+            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            shape = MaterialTheme.shapes.medium
+        ) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Nenhuma página carregada para este capítulo.")
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onRetryChapter, modifier = Modifier.testTag("retry_empty_chapter")) {
+                    Text("Tentar novamente")
+                }
+            }
         }
     }
     if (chapters) ModalBottomSheet(onDismissRequest = { chapters = false; touch() }) {

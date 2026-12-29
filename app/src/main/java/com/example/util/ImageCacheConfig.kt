@@ -12,7 +12,7 @@ object ImageCacheConfig {
 
     fun setupCoilImageLoader(context: Context): ImageLoader {
         val okHttpClient = OkHttpClient.Builder().addInterceptor(com.example.source.SourceHttp.imageHeaders)
-            .addNetworkInterceptor(com.example.source.MangaDashSession.headers).build()
+            .addNetworkInterceptor(com.example.source.SourceSessions.headers).build()
 
         return ImageLoader.Builder(context)
             .callFactory(com.example.data.network.MangaDexCallFactory(okHttpClient))

@@ -19,7 +19,7 @@ object SourceHttp {
         chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
     }
     val client = OkHttpClient.Builder().addInterceptor(imageHeaders)
-        .addNetworkInterceptor(MangaDashSession.headers)
+        .addNetworkInterceptor(SourceSessions.headers)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(30, TimeUnit.SECONDS).build()
 
@@ -49,8 +49,17 @@ object SourceHttp {
             override fun onResponse(call: Call, response: Response) {
                 try {
                     val text = response.use {
-                        if (!it.isSuccessful) throw IOException("Fonte respondeu HTTP ${it.code}")
-                        it.body?.string() ?: throw IOException("Resposta vazia da fonte")
+                        val body = it.body?.string().orEmpty()
+                        if (!it.isSuccessful) {
+                            if (SourceSessions.isVerificationResponse(it.code, body)) {
+                                throw SourceVerificationRequiredException(
+                                    url,
+                                    "Este site exige uma verificação de segurança (HTTP ${it.code}). Toque em Verificar acesso e conclua a verificação."
+                                )
+                            }
+                            throw IOException("Fonte respondeu HTTP ${it.code}")
+                        }
+                        body.ifEmpty { throw IOException("Resposta vazia da fonte") }
                     }
                     if (continuation.isActive) continuation.resume(text)
                 } catch (e: Exception) {

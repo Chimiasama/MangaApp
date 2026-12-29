@@ -25,9 +25,8 @@ class HtmlMangaSource(
 
     private suspend fun document(url: String): Document {
         val doc = Jsoup.parse(fetch(url), url)
-        val title = doc.title().lowercase()
-        if (title.contains("just a moment") || title.contains("access denied"))
-            throw IOException("$name está solicitando verificação de acesso. Tente novamente mais tarde.")
+        if (SourceSessions.isVerificationDocument(doc))
+            throw SourceVerificationRequiredException(url, "$name está solicitando verificação de segurança. Toque em Verificar acesso e conclua a verificação.")
         return doc
     }
     private fun image(element: Element?): String = element?.selectFirst("img")?.let {

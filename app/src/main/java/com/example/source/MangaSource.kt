@@ -56,5 +56,5 @@ interface MangaSource {
 
 /** Shared by the UI repository and scheduled favorite checks. */
 fun defaultMangaSources(cacheDir: java.io.File? = null): List<MangaSource> =
-    listOf(MangaDexSource(), MangaDashSource(cacheDir = cacheDir), MangaflixSource()) +
+    listOf(MangaDexSource(), AtsumaruSource(), GeassComicsSource(), MangaDashSource(cacheDir = cacheDir), MangaflixSource()) +
         HtmlMangaSource.Site.entries.map { HtmlMangaSource(it) }

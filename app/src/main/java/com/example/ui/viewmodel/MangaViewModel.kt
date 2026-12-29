@@ -278,6 +278,13 @@ class MangaViewModel(
         }
     }
 
+    private data class HomePoolKey(
+        val sourceId: String,
+        val language: String,
+        val yearRange: String,
+        val filters: CatalogFilters
+    )
+
     private fun publishHome(loading: Boolean = false, error: String? = null) {
         val filters = _homeUiState.value.quickFilters
         val sections = homeConfigurations.filter { it.active }.sortedBy { it.position }.mapNotNull { section ->
@@ -285,26 +292,41 @@ class MangaViewModel(
                 if (filters.isActive) null else GenreCarouselSection(section.id, section.title, "all", homeHistoryItems, true)
             else homeCatalogSections.find { it.id == section.id }?.copy(title = section.title)
         }
-        _homeUiState.value = HomeUiState(deduplicateHomeSections(sections, homeConfigurations.associate { it.id to it.itemCount }), loading, error, homeConfigurations, filters)
+        val limits = homeConfigurations.associate { it.id to it.itemCount }
+        val deduplicated = deduplicateHomeSections(sections, limits)
+        // When no quick filter is active, avoid completely hiding a configured section (e.g. a user-created
+        // carousel from Settings whose items overlap with Highlights).
+        val resolved = if (filters.isActive || deduplicated.size == sections.size) {
+            deduplicated
+        } else {
+            val byId = deduplicated.associateBy { it.id }
+            sections.mapNotNull { section ->
+                byId[section.id] ?: section.takeIf { it.items.isNotEmpty() }?.copy(
+                    items = section.items.distinctBy { it.id.ifBlank { it.url } }.take(limits[section.id] ?: Int.MAX_VALUE)
+                )
+            }
+        }
+        _homeUiState.value = HomeUiState(resolved, loading, error, homeConfigurations, filters)
     }
 
     private suspend fun loadHomeSections(configurations: List<HomeSection>, quick: HomeQuickFilters = _homeUiState.value.quickFilters) {
         homeConfigurations = configurations
         homeCatalogSections = emptyList()
         publishHome(loading = true)
-        val pools = mutableMapOf<Triple<String, String, String>, List<MangaModel>>()
+        val pools = mutableMapOf<HomePoolKey, List<MangaModel>>()
         var failure: String? = null
         for (section in configurations.filter { it.active && it.type == HomeSectionType.CATALOG }.sortedBy { it.position }) {
             try {
                 val filter = quick.catalogRequest(section.filters)
-                val key = Triple(filter.sourceId, filter.language, filter.yearRange)
+                val key = HomePoolKey(filter.sourceId, filter.language, filter.yearRange, filter.filters)
                 val catalog = if (key in pools) null else repository.loadCatalog("", filter.sourceId, filter.language, filter.yearRange, filter.filters,
                     allowCachedFallback = !quick.isActive || quick.language == "all")
                 if (catalog?.warning != null) failure = "Não foi possível atualizar todas as seções."
                 val candidates = pools[key] ?: catalog!!.items.also { pools[key] = it }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 val items = sortHomeItems(candidates.filter {
-                    section.filters.filters.matches(it) && quick.matches(it) && matchesYearRange(it.year, filter.yearRange, it.description)
+                    filter.filters.matches(it) && (quick.sourceId == "all" || it.sourceId == quick.sourceId) &&
+                        matchesYearRange(it.year, filter.yearRange, it.description)
                 }, section.sort)
                 homeCatalogSections = homeCatalogSections + GenreCarouselSection(section.id, section.title, "all", items)
                 publishHome(loading = true, error = failure)
@@ -456,8 +478,7 @@ class MangaViewModel(
         if (loadHomeOnInit) {
             viewModelScope.launch {
                 repository.preferencesRepository.homeSections.collectLatest { sections ->
-                    homeJob?.cancel()
-                    homeJob = launch { loadHomeSections(sections) }
+                    loadHomeSections(sections)
                 }
             }
             viewModelScope.launch {
@@ -553,18 +574,22 @@ class MangaViewModel(
         val query = normalizedBrowseQuery(_searchQuery.value)
         var requestLanguage = selectedLanguage.value
         fun selection() = BrowseSelection(currentSource, currentGenre, currentYearRange, requestLanguage, query, catalogFilters)
-        _isLoadingBrowse.value = true
+        if (debounceMillis == 0L) _isLoadingBrowse.value = true
         _browseData.update { it.copy(error = null, failure = null) }
         browseJob = viewModelScope.launch {
             try {
                 if (debounceMillis > 0) kotlinx.coroutines.delay(debounceMillis)
+                if (request != browseRequestId) return@launch
+                _isLoadingBrowse.value = true
                 val currentLanguage = repository.preferencesRepository.selectedLanguage.first()
                 requestLanguage = currentLanguage
                 if (!repository.isNetworkAvailable()) throw java.net.UnknownHostException("offline")
+                val hasYearFilter = currentYearRange != "all" && currentYearRange.isNotBlank()
                 val popular = query.isBlank() && !catalogFilters.isActive
                 var sourceWarning: String? = null
-                val baseResults = kotlinx.coroutines.withTimeout(120_000) { when {
-                    catalogFilters.isActive || (currentYearRange != "all" && currentYearRange.isNotBlank()) -> {
+                val timeoutMs = if (hasYearFilter) 120_000L else 30_000L
+                val baseResults = kotlinx.coroutines.withTimeout(timeoutMs) { when {
+                    catalogFilters.isActive || hasYearFilter -> {
                         val catalog = repository.loadCatalog(query, currentSource, currentLanguage, currentYearRange, catalogFilters)
                         sourceWarning = catalog.warning
                         catalog.items
@@ -698,8 +723,11 @@ class MangaViewModel(
         _isLoadingDetail.value = true
         detailChapterJob = viewModelScope.launch {
             try {
+                val savedMangaLang = if (language == null) {
+                    repository.preferencesRepository.getMangaChapterLanguage(manga.sourceId, manga.url)
+                } else null
                 val prefLang = repository.preferencesRepository.selectedLanguage.first()
-                val target = language ?: if (prefLang.isBlank() || prefLang == "all") "pt-br" else prefLang
+                val target = language ?: savedMangaLang ?: if (prefLang.isBlank() || prefLang == "all") "pt-br" else prefLang
                 _detailChapterLanguage.value = target
                 val chapters = repository.getAggregatedChapters(manga.title, manga.url, manga.sourceId, target)
                 ensureActive()
@@ -728,8 +756,15 @@ class MangaViewModel(
         _detailManga.value?.let { loadDetailChapters(it, _detailChapterLanguage.value) }
     }
 
+    fun selectDetailChapterLanguage(language: String) {
+        val manga = _detailManga.value ?: return
+        viewModelScope.launch {
+            repository.preferencesRepository.setMangaChapterLanguage(manga.sourceId, manga.url, language)
+        }
+        loadDetailChapters(manga, language)
+    }
+
     fun selectLanguage(language: String) {
-        _detailManga.value?.let { loadDetailChapters(it, language) }
         viewModelScope.launch {
             repository.preferencesRepository.setSelectedLanguage(language)
             loadBrowseManga()
@@ -750,7 +785,6 @@ class MangaViewModel(
 
     fun searchManga(query: String, saveToHistory: Boolean = false) {
         val trimmed = query.trim()
-        _isLoadingBrowse.value = true
         _searchQuery.value = query
         if (saveToHistory && trimmed.length >= 2) {
             viewModelScope.launch {
@@ -802,27 +836,58 @@ class MangaViewModel(
             try {
                 _detailMalRecommendations.value = emptyList()
                 val cleanTitle = manga.title.replace(Regex("""(?i)\(pt-br\)|\[pt-br\]|\(color\)|\[color\]|manhwa|webtoon"""), "").trim()
-                val searchRes = RetrofitClient.jikanApiService.searchManga(query = cleanTitle, limit = 1)
-                val malId = searchRes.data?.firstOrNull()?.malId
-                if (malId != null) {
-                    val recRes = RetrofitClient.jikanApiService.getRecommendations(malId)
-                    val recs = recRes.data.orEmpty().take(15).mapNotNull { rec ->
-                        val entry = rec.entry ?: return@mapNotNull null
-                        val imageUrl = entry.images?.jpg?.largeImageUrl
-                            ?: entry.images?.jpg?.imageUrl
-                            ?: entry.images?.webp?.imageUrl
-                            ?: "https://picsum.photos/300/450"
-                        MalRecommendationItem(
-                            malId = entry.malId,
-                            title = entry.title ?: "Sem título",
-                            imageUrl = imageUrl,
-                            votes = rec.votes ?: 0
-                        )
-                    }
-                    if (_detailManga.value?.url == manga.url && _detailManga.value?.sourceId == manga.sourceId) _detailMalRecommendations.value = recs
+                val jikanRecs = runCatching {
+                    val searchRes = RetrofitClient.jikanApiService.searchManga(query = cleanTitle, limit = 1)
+                    val malId = searchRes.data?.firstOrNull()?.malId
+                    if (malId != null) {
+                        val recRes = RetrofitClient.jikanApiService.getRecommendations(malId)
+                        recRes.data.orEmpty().take(15).mapNotNull { rec ->
+                            val entry = rec.entry ?: return@mapNotNull null
+                            val imageUrl = entry.images?.jpg?.largeImageUrl
+                                ?: entry.images?.jpg?.imageUrl
+                                ?: entry.images?.webp?.imageUrl
+                                ?: return@mapNotNull null
+                            MalRecommendationItem(
+                                malId = entry.malId,
+                                title = entry.title ?: "Sem título",
+                                imageUrl = imageUrl,
+                                votes = rec.votes ?: 0
+                            )
+                        }
+                    } else emptyList()
+                }.getOrDefault(emptyList())
+
+                val recs = if (jikanRecs.isNotEmpty()) {
+                    jikanRecs
+                } else {
+                    runCatching {
+                        RetrofitClient.kitsuApiService.searchManga(query = cleanTitle, limit = 10)
+                            .data.orEmpty()
+                            .filter { item ->
+                                !item.attributes?.canonicalTitle.isNullOrBlank() &&
+                                    !item.attributes?.canonicalTitle.equals(cleanTitle, ignoreCase = true)
+                            }
+                            .mapNotNull { item ->
+                                val attrs = item.attributes ?: return@mapNotNull null
+                                val cover = attrs.posterImage?.large
+                                    ?: attrs.posterImage?.medium
+                                    ?: attrs.posterImage?.original
+                                    ?: return@mapNotNull null
+                                MalRecommendationItem(
+                                    malId = item.id?.toIntOrNull() ?: 0,
+                                    title = attrs.canonicalTitle ?: return@mapNotNull null,
+                                    imageUrl = cover,
+                                    votes = 0
+                                )
+                            }
+                    }.getOrDefault(emptyList())
+                }
+
+                if (_detailManga.value?.url == manga.url && _detailManga.value?.sourceId == manga.sourceId) {
+                    _detailMalRecommendations.value = recs
                 }
             } catch (cancelled: CancellationException) { throw cancelled
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 if (_detailManga.value?.url == manga.url) _detailMalRecommendations.value = emptyList()
             }
         }
@@ -1155,7 +1220,9 @@ class MangaViewModel(
         }
     }
 
-    fun retryReaderChapter() { if (!_readerState.value.isLoading) retryReaderRequest?.invoke() }
+    fun retryReaderChapter(force: Boolean = false) {
+        if (force || !_readerState.value.isLoading) retryReaderRequest?.invoke()
+    }
 
     fun selectReaderChapter(chapter: ChapterModel) {
         val state = _readerState.value

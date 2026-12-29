@@ -92,8 +92,17 @@ fun MangaApp(
     openDownloadsRequest: Long = 0L,
     openFavoritesRequest: Long = 0L
 ) {
+    var retryAfterVerification by rememberSaveable { mutableStateOf(0L) }
     val verification = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) mangaViewModel.retryReaderChapter()
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            retryAfterVerification++
+        }
+    }
+    LaunchedEffect(retryAfterVerification) {
+        if (retryAfterVerification > 0L) {
+            kotlinx.coroutines.delay(150L)
+            mangaViewModel.retryReaderChapter(force = true)
+        }
     }
     val navController = rememberNavController()
     val downloadContext = LocalContext.current
@@ -581,7 +590,7 @@ fun MangaApp(
                     },
                     downloads = downloads,
                     selectedLanguage = detailState.chapterLanguage,
-                    onLanguageSelected = { lang -> mangaViewModel.selectLanguage(lang) },
+                    onLanguageSelected = { lang -> mangaViewModel.selectDetailChapterLanguage(lang) },
                     onBack = { navController.popBackStack() },
                     onToggleFavorite = ::toggleFavorite,
                     onChapterClick = { chapter ->
@@ -628,7 +637,7 @@ fun MangaApp(
                     onOptionsChanged = mangaViewModel::updateReaderOptions,
                     onViewportChanged = mangaViewModel::updateReaderViewport,
                     onChapterSelected = mangaViewModel::selectReaderChapter,
-                    onRetryChapter = mangaViewModel::retryReaderChapter,
+                    onRetryChapter = { mangaViewModel.retryReaderChapter() },
                     onVerifySource = { url -> verification.launch(android.content.Intent(downloadContext, com.example.MangaDashVerificationActivity::class.java).putExtra("url", url)) },
                     readerMode = settingsState.readerMode,
                     readerOrientation = settingsState.readerOrientation,

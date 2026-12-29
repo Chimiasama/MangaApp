@@ -8,7 +8,7 @@ class MangaApplication : Application() {
         super.onCreate()
         // Workers can fetch chapters before an Activity is created. The engine itself stays lazy.
         MangaDexChromiumTransport.initialize(this)
-        com.example.source.MangaDashSession.initialize(this)
+        com.example.source.SourceSessions.initialize(this)
 
     }
 }

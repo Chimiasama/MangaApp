@@ -22,18 +22,38 @@ fun CatalogFilterEditor(
     showCombine: Boolean = true
 ) {
     var search by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(setOf(FilterGroup.GENRE, FilterGroup.THEME)) }
+    var expanded by remember {
+        mutableStateOf(
+            groups.filter { group ->
+                CatalogTaxonomy.options.any { it.group == group && filters.selection(it.id) != FilterSelection.NEUTRAL }
+            }.toSet()
+        )
+    }
     if (showCombine) {
-        OutlinedTextField(search, { search = it }, label = { Text("Buscar gênero ou tema") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("filter_classification_search"))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Combinar:")
-            FilterChip(filters.includeMode == IncludeMode.ALL, { onChanged(filters.copy(includeMode = IncludeMode.ALL)) },
-                label = { Text("E") }, modifier = Modifier.testTag("filter_mode_all"))
-            FilterChip(filters.includeMode == IncludeMode.ANY, { onChanged(filters.copy(includeMode = IncludeMode.ANY)) },
-                label = { Text("OU") }, modifier = Modifier.testTag("filter_mode_any"))
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            label = { Text("Buscar gênero ou tema") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("filter_classification_search")
+        )
+        if (filters.included.size >= 2) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Combinar:", style = MaterialTheme.typography.bodySmall)
+                FilterChip(
+                    selected = filters.includeMode == IncludeMode.ALL,
+                    onClick = { onChanged(filters.copy(includeMode = IncludeMode.ALL)) },
+                    label = { Text("E (todos)") },
+                    modifier = Modifier.testTag("filter_mode_all")
+                )
+                FilterChip(
+                    selected = filters.includeMode == IncludeMode.ANY,
+                    onClick = { onChanged(filters.copy(includeMode = IncludeMode.ANY)) },
+                    label = { Text("OU (qualquer)") },
+                    modifier = Modifier.testTag("filter_mode_any")
+                )
+            }
         }
-        Text("E exige todos; OU aceita qualquer incluído. Exclusões sempre prevalecem.", style = MaterialTheme.typography.bodySmall)
     }
 
     for (group in groups) {
@@ -44,24 +64,31 @@ fun CatalogFilterEditor(
         }
         if (choices.isEmpty()) continue
         val count = choices.count { filters.selection(it.id) != FilterSelection.NEUTRAL }
-        TextButton(onClick = { expanded = if (group in expanded) expanded - group else expanded + group },
-            modifier = Modifier.fillMaxWidth().testTag("filter_group_${group.name}")) {
+        val isExpanded = group in expanded || search.isNotBlank()
+        TextButton(
+            onClick = { expanded = if (group in expanded) expanded - group else expanded + group },
+            modifier = Modifier.fillMaxWidth().testTag("filter_group_${group.name}")
+        ) {
             Text(group.label + if (count > 0) " ($count)" else "", Modifier.weight(1f))
-            Text(if (group in expanded || search.isNotBlank()) "−" else "+")
+            Text(if (isExpanded) "−" else "+")
         }
-        if (group in expanded || search.isNotBlank()) {
+        if (isExpanded) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEach { option ->
                     val selection = filters.selection(option.id)
                     val excluded = selection == FilterSelection.EXCLUDE
-                    FilterChip(selection != FilterSelection.NEUTRAL, { onChanged(filters.cycle(option.id)) },
+                    FilterChip(
+                        selected = selection != FilterSelection.NEUTRAL,
+                        onClick = { onChanged(filters.cycle(option.id)) },
                         label = { Text(option.label, textDecoration = if (excluded) TextDecoration.LineThrough else TextDecoration.None) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = if (excluded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = if (excluded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer),
+                            selectedLabelColor = if (excluded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
                         modifier = Modifier.testTag("filter_option_${option.id}").semantics {
                             contentDescription = "${option.label}: ${when (selection) { FilterSelection.INCLUDE -> "incluído"; FilterSelection.EXCLUDE -> "excluído"; else -> "sem filtro" }}"
-                        })
+                        }
+                    )
                 }
             }
         }

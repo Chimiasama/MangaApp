@@ -45,9 +45,8 @@ class MangaflixSource(
     private suspend fun fetchDocument(url: String): Document {
         val html = fetch(url)
         val doc = Jsoup.parse(html, url)
-        val title = doc.title().lowercase()
-        if (title.contains("just a moment") || title.contains("access denied")) {
-            throw IOException("$name está solicitando verificação de acesso (WAF). Tente novamente mais tarde.")
+        if (SourceSessions.isVerificationDocument(doc)) {
+            throw SourceVerificationRequiredException(url, "$name está solicitando verificação de segurança. Toque em Verificar acesso e conclua a verificação.")
         }
         return doc
     }

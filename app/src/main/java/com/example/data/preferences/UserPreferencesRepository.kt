@@ -231,6 +231,18 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    private fun mangaLanguageKey(sourceId: String, mangaUrl: String) = stringPreferencesKey("manga_lang_" +
+        java.security.MessageDigest.getInstance("SHA-256").digest("$sourceId|$mangaUrl".toByteArray()).joinToString("") { "%02x".format(it) })
+
+    suspend fun getMangaChapterLanguage(sourceId: String, mangaUrl: String): String? =
+        context.dataStore.data.first()[mangaLanguageKey(sourceId, mangaUrl)]?.takeIf { it.isNotBlank() }
+
+    suspend fun setMangaChapterLanguage(sourceId: String, mangaUrl: String, language: String) {
+        context.dataStore.edit { prefs ->
+            prefs[mangaLanguageKey(sourceId, mangaUrl)] = language
+        }
+    }
+
     suspend fun setReaderBackgroundColor(colorKey: String) {
         context.dataStore.edit { prefs ->
             prefs[READER_BACKGROUND_COLOR] = colorKey
