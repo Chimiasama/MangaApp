@@ -47,7 +47,8 @@ class MangaRepository(
     private val chapterDao: ChapterDao? = null,
     private val bookmarkDao: BookmarkDao? = null,
     private val searchHistoryDao: SearchHistoryDao? = null,
-    val appContext: android.content.Context? = null
+    val appContext: android.content.Context? = null,
+    private val aliasResolver: com.example.source.TitleAliasResolver = com.example.source.TitleAliasResolver.default
 ) {
 
     private val synopsisRepository by lazy {
@@ -379,17 +380,20 @@ class MangaRepository(
         val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
 
         val perSourceTimeoutMs = 15_000L
-        val responses = kotlinx.coroutines.coroutineScope {
-            sourcesToFetch.map { src ->
+        val trimmedQuery = query.trim()
+        val (responses, aliasGroups) = kotlinx.coroutines.coroutineScope {
+            val aliasesDeferred = async {
+                if (trimmedQuery.length >= 3) aliasResolver.resolve(trimmedQuery) else emptyList()
+            }
+            val searchDeferreds = sourcesToFetch.map { src ->
                 async {
-                    try {
+                    src to try {
                         val list = kotlinx.coroutines.withTimeout(perSourceTimeoutMs) {
                             src.searchManga(query, language)
                         }
                         val filtered = list.filter { manga ->
                             !manga.isNsfw && manga.genres.none { g -> adultTags.contains(g.trim().lowercase()) }
                         }
-                        cacheMangaToDb(filtered)
                         Result.success(filtered)
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         // Treat coroutine timeout as a per-source failure, but propagate caller cancellation.
@@ -403,24 +407,89 @@ class MangaRepository(
                         Result.failure<List<MangaModel>>(e)
                     }
                 }
-            }.awaitAll()
+            }
+            searchDeferreds.awaitAll() to aliasesDeferred.await()
         }
 
-        val lastFailure = responses.lastOrNull { it.isFailure }?.exceptionOrNull()
-        val queryLower = query.trim().lowercase(Locale.getDefault())
-        val results = responses
+        val altQueries = aliasGroups
+            .flatMap { it.searchCandidates(trimmedQuery, limit = 2) }
+            .distinct()
+            .take(2)
+        val primaryQueryGroup = com.example.source.ResolvedTitleGroup(listOf(trimmedQuery))
+
+        val finalResponses = if (altQueries.isNotEmpty()) {
+            kotlinx.coroutines.coroutineScope {
+                responses.map { (src, initialResult) ->
+                    async {
+                        val initialItems = initialResult.getOrNull().orEmpty()
+                        val hasStrongMatch = initialItems.any { item ->
+                            primaryQueryGroup.matches(item.title, item.alternativeTitles) ||
+                                aliasGroups.any { it.matches(item.title, item.alternativeTitles) }
+                        }
+                        if (hasStrongMatch || initialResult.isFailure || !src.supportsLanguage(language)) {
+                            initialResult
+                        } else {
+                            val extra = mutableListOf<MangaModel>()
+                            for (altQuery in altQueries) {
+                                val altList = runCatching {
+                                    kotlinx.coroutines.withTimeout(8_000L) {
+                                        src.searchManga(altQuery, language)
+                                    }
+                                }.getOrNull().orEmpty()
+                                val filteredAlt = altList.filter { manga ->
+                                    !manga.isNsfw && manga.genres.none { g -> adultTags.contains(g.trim().lowercase()) }
+                                }
+                                extra += filteredAlt
+                                if (filteredAlt.any { item ->
+                                        aliasGroups.any { it.matches(item.title, item.alternativeTitles) }
+                                    }
+                                ) {
+                                    break
+                                }
+                            }
+                            if (extra.isNotEmpty()) {
+                                Result.success((extra + initialItems).distinctBy { it.sourceId to it.url })
+                            } else {
+                                initialResult
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+        } else {
+            responses.map { it.second }
+        }
+
+        // Cache merged results and enrich matching works with resolved aliases so cross-source grouping links them.
+        val enrichedAll = finalResponses
             .mapNotNull { it.getOrNull() }
             .flatten()
             .distinctBy { it.sourceId to it.url }
-            .sortedBy { manga ->
-                val titleLower = manga.title.trim().lowercase(Locale.getDefault())
-                when {
-                    titleLower == queryLower -> 0
-                    titleLower.startsWith(queryLower) -> 1
-                    titleLower.contains(queryLower) -> 2
-                    else -> 3
+            .map { manga ->
+                val matchingGroup = aliasGroups.firstOrNull { it.matches(manga.title, manga.alternativeTitles) }
+                if (matchingGroup != null) {
+                    manga.copy(alternativeTitles = (manga.alternativeTitles + matchingGroup.aliases).distinct())
+                } else {
+                    manga
                 }
             }
+        if (enrichedAll.isNotEmpty()) {
+            cacheMangaToDb(enrichedAll)
+        }
+
+        val lastFailure = finalResponses.lastOrNull { it.isFailure }?.exceptionOrNull()
+        val queryLower = trimmedQuery.lowercase(Locale.getDefault())
+        val results = enrichedAll.sortedBy { manga ->
+            val titleLower = manga.title.trim().lowercase(Locale.getDefault())
+            val matchesAlias = aliasGroups.any { it.matches(manga.title, manga.alternativeTitles) }
+            when {
+                titleLower == queryLower -> 0
+                titleLower.startsWith(queryLower) -> 1
+                titleLower.contains(queryLower) -> 2
+                matchesAlias -> 2
+                else -> 3
+            }
+        }
 
         if (results.isEmpty() && query.isNotBlank()) {
             if (!allowCachedFallback) {

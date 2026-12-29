@@ -18,6 +18,8 @@ data class KitsuMangaData(
 @JsonClass(generateAdapter = true)
 data class KitsuMangaAttributes(
     val canonicalTitle: String? = null,
+    val titles: Map<String, String>? = emptyMap(),
+    val abbreviatedTitles: List<String>? = emptyList(),
     val synopsis: String? = null,
     val averageRating: String? = null,
     val subtype: String? = null,
