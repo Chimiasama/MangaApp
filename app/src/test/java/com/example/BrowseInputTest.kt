@@ -109,25 +109,23 @@ class BrowseInputTest {
         }
         compose.onNodeWithTag("open_filters_button").performClick()
         compose.onNodeWithTag("lang_chip_pt-br").assertIsSelected()
+        compose.onNodeWithTag("year_custom_expand").performScrollTo().performClick()
         compose.onNodeWithTag("year_end_input").performScrollTo().performTextReplacement("1950")
-        compose.onNodeWithTag("sheet_filter_summary").performScrollTo()
-            .assertTextEquals("Data: 1900–1950 · Fonte: Todas · Idioma: Português · Origem: Todas · Classificação: Todas")
-        compose.onNodeWithTag("close_filters_button").performClick()
+        compose.onNodeWithTag("close_filters_button").assertTextEquals("Aplicar filtros (1)").performClick()
         compose.runOnIdle {
             assertEquals(com.example.source.BrowseFilterRequest("", "all", "pt-br", "1900-1950", com.example.source.CatalogFilters()), applied)
         }
     }
 
-    @Test fun `date only search displays every effective filter in a compact summary`() {
+    @Test fun `date only search displays active year filter as a compact chip`() {
         compose.setContent {
             MaterialTheme { BrowseScreen(state = BrowseUiState(selectedYearRange = "1900-1950"),
                 onMangaClick = {}, onFavoriteToggle = {}, favoriteUrls = emptySet()) }
         }
-        compose.onNodeWithTag("active_filter_summary")
-            .assertTextEquals("Data: 1900–1950 · Fonte: Todas · Idioma: Português · Origem: Todas · Classificação: Todas")
+        compose.onNodeWithTag("active_year_chip").assertTextEquals("1900–1950")
         compose.onNodeWithTag("open_filters_button").performClick()
-        compose.onNodeWithTag("sheet_filter_summary").performScrollTo()
-            .assertTextEquals("Data: 1900–1950 · Fonte: Todas · Idioma: Português · Origem: Todas · Classificação: Todas")
+        compose.onNodeWithTag("lang_chip_pt-br").assertIsSelected()
+        compose.onNodeWithTag("close_filters_button").assertTextEquals("Aplicar filtros (1)")
     }
 
     @Test fun `offline and timeout messages never claim there are no matching manga`() {
@@ -184,15 +182,16 @@ class BrowseInputTest {
         compose.onNodeWithText("Diagnóstico da MangaDex").assertDoesNotExist()
     }
 
-    @Test fun `recent searches only appear when the empty search field has focus`() {
+    @Test fun `recent searches appear when idle and hide once a search query is active`() {
+        val state = androidx.compose.runtime.mutableStateOf(
+            BrowseUiState(searchHistory = listOf(com.example.data.local.SearchHistoryEntity(id = 1, query = "dragon ball")))
+        )
         compose.setContent {
-            MaterialTheme { BrowseScreen(state = BrowseUiState(searchHistory = listOf(com.example.data.local.SearchHistoryEntity(id = 1, query = "dragon ball"))),
+            MaterialTheme { BrowseScreen(state = state.value,
                 onMangaClick = {}, onFavoriteToggle = {}, favoriteUrls = emptySet()) }
         }
-        compose.onNodeWithTag("search_history_chip_1").assertDoesNotExist()
-        compose.onNodeWithTag("search_input").performClick()
         compose.onNodeWithTag("search_history_chip_1").assertExists()
-        compose.onNodeWithTag("search_input").performTextInput("dragon")
+        compose.runOnIdle { state.value = state.value.copy(searchQuery = "dragon") }
         compose.onNodeWithTag("search_history_chip_1").assertDoesNotExist()
     }
 
