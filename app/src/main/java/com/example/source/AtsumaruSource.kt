@@ -102,7 +102,7 @@ class AtsumaruSource(
             .addQueryParameter("query_by_weights", "4,3,2,2,1")
             .addQueryParameter("num_typos", "4,3,2,1,0")
             .addQueryParameter("prefix", "true,true,true,true,false")
-            .addQueryParameter("include_fields", "id,title,posterMedium")
+            .addQueryParameter("include_fields", "id,title,posterMedium,englishTitle,otherNames")
             .addQueryParameter("filter_by", "medium:!=[`Novel`] && isAdult:=false && hidden:!=true")
             .addQueryParameter("page", "1")
             .addQueryParameter("per_page", "25")
@@ -123,13 +123,23 @@ class AtsumaruSource(
             if (mangaId.isEmpty() || title.isEmpty()) continue
             val cover = doc.optString("posterMedium").replace("-medium.", "-large.")
                 .ifBlank { doc.optString("largeImage") }
+            val altTitles = buildList {
+                doc.optString("englishTitle").trim().takeIf { it.isNotEmpty() }?.let(::add)
+                val otherNames = doc.optJSONArray("otherNames")
+                if (otherNames != null) {
+                    for (j in 0 until otherNames.length()) {
+                        otherNames.optString(j).trim().takeIf { it.isNotEmpty() }?.let(::add)
+                    }
+                }
+            }.distinct()
             list += MangaModel(
                 url = "$baseUrl/manga/$mangaId",
                 id = mangaId,
                 title = title,
                 coverUrl = resolveAssetUrl(cover),
                 sourceId = id,
-                isNsfw = false
+                isNsfw = false,
+                alternativeTitles = altTitles
             )
         }
         return list.distinctBy { it.url }

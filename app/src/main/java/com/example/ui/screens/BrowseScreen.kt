@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -754,6 +755,8 @@ private fun BrowseResultsGrid(
     onMangaClick: (MangaModel) -> Unit,
     onFavoriteToggle: (MangaModel) -> Unit
 ) {
+    var groupByWork by rememberSaveable { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -762,11 +765,22 @@ private fun BrowseResultsGrid(
         ) {
             val countLabel = if (isFilterOrSearchActive) "${state.mangaList.size} resultados" else "Populares (${state.mangaList.size})"
             Text(countLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (isFilterOrSearchActive) {
-                TextButton(
-                    onClick = onClear,
-                    modifier = Modifier.testTag("clear_filter_header_button")
-                ) { Text("Limpar") }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                FilterChip(
+                    selected = groupByWork,
+                    onClick = { groupByWork = !groupByWork },
+                    label = { Text(if (groupByWork) "Por obra" else "Grade") },
+                    modifier = Modifier.testTag("toggle_group_by_work")
+                )
+                if (isFilterOrSearchActive) {
+                    TextButton(
+                        onClick = onClear,
+                        modifier = Modifier.testTag("clear_filter_header_button")
+                    ) { Text("Limpar") }
+                }
             }
         }
 
@@ -792,22 +806,78 @@ private fun BrowseResultsGrid(
             }
         }
 
-        val showSourceBadges = state.mangaList.map { it.sourceId }.distinct().size > 1
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 140.dp),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(state.mangaList) { manga ->
-                MangaCard(
-                    manga = manga,
-                    onClick = { onMangaClick(manga) },
-                    isFavorite = manga.url in favoriteUrls,
-                    onFavoriteToggle = { onFavoriteToggle(manga) },
-                    showSource = showSourceBadges
-                )
+        val showSourceBadges = groupByWork || state.mangaList.map { it.sourceId }.distinct().size > 1
+        if (groupByWork) {
+            val groups = remember(state.mangaList) { groupSearchResultsByWork(state.mangaList) }
+            LazyColumn(
+                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.fillMaxSize().testTag("browse_grouped_list")
+            ) {
+                items(groups, key = { it.key }) { group ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = group.displayTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (group.sourceCount > 1) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "${group.sourceCount} fontes",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PrimaryPurple,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(group.items, key = { "${it.sourceId}|${it.url}" }) { manga ->
+                                MangaCard(
+                                    manga = manga,
+                                    onClick = { onMangaClick(manga) },
+                                    isFavorite = manga.url in favoriteUrls,
+                                    onFavoriteToggle = { onFavoriteToggle(manga) },
+                                    showSource = true,
+                                    modifier = Modifier.width(136.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 140.dp),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(state.mangaList) { manga ->
+                    MangaCard(
+                        manga = manga,
+                        onClick = { onMangaClick(manga) },
+                        isFavorite = manga.url in favoriteUrls,
+                        onFavoriteToggle = { onFavoriteToggle(manga) },
+                        showSource = showSourceBadges
+                    )
+                }
             }
         }
     }
