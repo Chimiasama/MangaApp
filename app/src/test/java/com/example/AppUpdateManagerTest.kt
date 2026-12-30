@@ -78,4 +78,36 @@ class AppUpdateManagerTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("Formato de repositório inválido") == true)
     }
+
+    @Test
+    fun `selectApkAsset chooses matching ABI and falls back to universal`() {
+        val assets = org.json.JSONArray(
+            """
+            [
+              { "name": "MangaReader-v1.6.0-armeabi-v7a.apk", "browser_download_url": "https://example.com/v7a.apk", "size": 12000000 },
+              { "name": "MangaReader-v1.6.0-arm64-v8a.apk", "browser_download_url": "https://example.com/arm64.apk", "size": 14000000 }
+            ]
+            """.trimIndent()
+        )
+        assertEquals(
+            "MangaReader-v1.6.0-arm64-v8a.apk",
+            AppUpdateManager.selectApkAsset(assets, arrayOf("arm64-v8a", "armeabi-v7a"))?.name
+        )
+        assertEquals(
+            "MangaReader-v1.6.0-armeabi-v7a.apk",
+            AppUpdateManager.selectApkAsset(assets, arrayOf("armeabi-v7a"))?.name
+        )
+
+        val singleAsset = org.json.JSONArray(
+            """
+            [
+              { "name": "MangaReader-v1.6.0.apk", "browser_download_url": "https://example.com/universal.apk", "size": 25000000 }
+            ]
+            """.trimIndent()
+        )
+        assertEquals(
+            "MangaReader-v1.6.0.apk",
+            AppUpdateManager.selectApkAsset(singleAsset, arrayOf("arm64-v8a"))?.name
+        )
+    }
 }

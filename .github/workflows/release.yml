@@ -52,6 +52,18 @@ jobs:
         run: |
           touch .env
           bash .github/scripts/prepare-debug-signing.sh
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > my-upload-key.jks
+            echo "STORE_PASSWORD=${{ secrets.STORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            # Sem chave privada de release, mantém a mesma assinatura dos APKs anteriores
+            # para permitir atualizar sem desinstalar nem perder downloads/dados.
+            echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/debug.keystore" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=android" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=android" >> "$GITHUB_ENV"
+          fi
           chmod +x ./gradlew
 
       # 5. Determinar tag de versão
@@ -70,27 +82,46 @@ jobs:
           echo "TAG_NAME=$TAG" >> $GITHUB_OUTPUT
           echo "Release tag: $TAG"
 
-      # 6. Compilar o APK
-      - name: Compilar APK
+      # 6. Compilar os APKs release otimizados (R8 + bibliotecas nativas comprimidas + split por arquitetura)
+      - name: Compilar APKs Release
         run: |
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleRelease -PsplitApks=true --stacktrace
 
-      # 7. Localizar e renomear o arquivo APK gerado
-      - name: Preparar APK para Release
+      # 7. Localizar e renomear os arquivos APK gerados
+      - name: Preparar APKs para Release
         id: prepare_apk
         run: |
-          APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
-            echo "Erro: Nenhum APK encontrado!"
-            exit 1
-          fi
           TAG="${{ steps.versioning.outputs.TAG_NAME }}"
-          DEST="MangaReader-${TAG}.apk"
-          cp "$APK_PATH" "$DEST"
-          echo "APK_FILE=$DEST" >> $GITHUB_OUTPUT
-          echo "APK preparado: $DEST"
+          mkdir -p release-apks
+          FILES=""
+          for ABI in arm64-v8a armeabi-v7a; do
+            APK_PATH=$(find app/build/outputs/apk/release -name "*${ABI}*.apk" | head -n 1)
+            if [ -n "$APK_PATH" ] && [ -f "$APK_PATH" ]; then
+              DEST="release-apks/MangaReader-${TAG}-${ABI}.apk"
+              cp "$APK_PATH" "$DEST"
+              FILES="${FILES}${DEST}"$'\n'
+              echo "APK preparado: $DEST ($(du -h "$DEST" | cut -f1))"
+            fi
+          done
+          if [ -z "$FILES" ]; then
+            APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+            if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+              echo "Erro: Nenhum APK encontrado!"
+              exit 1
+            fi
+            DEST="release-apks/MangaReader-${TAG}.apk"
+            cp "$APK_PATH" "$DEST"
+            FILES="$DEST"
+            echo "APK preparado: $DEST ($(du -h "$DEST" | cut -f1))"
+          fi
+          {
+            echo "APK_FILES<<EOF"
+            printf '%s' "$FILES"
+            echo ""
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
-      # 8. Criar ou Atualizar Release no GitHub com o APK anexado
+      # 8. Criar ou Atualizar Release no GitHub com os APKs anexados
       - name: Criar GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -102,13 +133,17 @@ jobs:
             ## O que há de novo no Manga Reader ${{ steps.versioning.outputs.TAG_NAME }}
             
             - Atualização automática compilada diretamente pelo GitHub Actions.
-            - Correções de estabilidade e melhorias de leitura e download de mangás.
+            - APKs otimizados (menores) com tradução completa preservada.
+            
+            ### Qual arquivo baixar:
+            - **`arm64-v8a`** — recomendado para a maioria dos celulares Android modernos (64 bits).
+            - **`armeabi-v7a`** — para celulares Android mais antigos (32 bits).
             
             ### Como instalar:
-            1. Baixe o arquivo `.apk` abaixo no seu celular Android.
+            1. Baixe o `.apk` adequado abaixo no seu celular Android.
             2. Toque no arquivo baixado e confirme a instalação/atualização.
-            3. Você também pode atualizar diretamente pelas Configurações do app.
-          files: ${{ steps.prepare_apk.outputs.APK_FILE }}
+            3. Você também pode atualizar diretamente pelas Configurações do app (ele escolhe automaticamente a versão certa do seu aparelho).
+          files: ${{ steps.prepare_apk.outputs.APK_FILES }}
           draft: false
           prerelease: false
         env:

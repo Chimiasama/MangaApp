@@ -38,11 +38,30 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
     }
     debug { signingConfig = signingConfigs.getByName("debugConfig") }
+  }
+  packaging {
+    jniLibs {
+      // Compress native ML Kit .so libs inside the APK (~60% smaller download; extracted at install time).
+      useLegacyPackaging = true
+    }
+  }
+  // Split release APKs by CPU architecture only when requested (e.g. GitHub Releases),
+  // keeping default/debug/emulator builds universal with x86_64 included.
+  if (providers.gradleProperty("splitApks").orNull == "true") {
+    splits {
+      abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a")
+        isUniversalApk = false
+      }
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

@@ -4,15 +4,22 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.concurrent.TimeUnit
+
+data class SelectedApkAsset(
+    val downloadUrl: String,
+    val name: String,
+    val size: Long
+)
 
 data class AppReleaseInfo(
     val tagName: String,
@@ -71,24 +78,10 @@ object AppUpdateManager {
                 val publishedAt = json.optString("published_at", "").take(10)
                 val htmlUrl = json.optString("html_url", "https://github.com/$cleanRepo/releases")
 
-                // Extract APK asset if available
-                var apkUrl: String? = null
-                var apkName: String? = null
-                var apkSize: Long? = null
-
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.getJSONObject(i)
-                        val name = asset.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url", null)
-                            apkName = name
-                            apkSize = asset.optLong("size", 0L)
-                            break
-                        }
-                    }
-                }
+                val selectedApk = json.optJSONArray("assets")?.let { selectApkAsset(it) }
+                val apkUrl: String? = selectedApk?.downloadUrl
+                val apkName: String? = selectedApk?.name
+                val apkSize: Long? = selectedApk?.size
 
                 val cleanRemoteVersion = tagName.removePrefix("v").removePrefix("V").trim()
                 val currentVersion = BuildConfig.VERSION_NAME.trim()
@@ -113,6 +106,37 @@ object AppUpdateManager {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private val knownAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+    /**
+     * Chooses the best APK asset matching [supportedAbis], falling back to a universal APK
+     * (no known ABI token in filename) or the first APK asset available.
+     */
+    fun selectApkAsset(
+        assets: JSONArray,
+        supportedAbis: Array<String> = Build.SUPPORTED_ABIS ?: emptyArray()
+    ): SelectedApkAsset? {
+        val apkAssets = buildList {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "")
+                val url = asset.optString("browser_download_url", "").takeIf { it.isNotBlank() } ?: continue
+                if (name.endsWith(".apk", ignoreCase = true)) {
+                    add(SelectedApkAsset(url, name, asset.optLong("size", 0L)))
+                }
+            }
+        }
+        if (apkAssets.isEmpty()) return null
+
+        for (abi in supportedAbis) {
+            apkAssets.firstOrNull { it.name.contains(abi, ignoreCase = true) }?.let { return it }
+        }
+        apkAssets.firstOrNull { asset -> knownAbis.none { abi -> asset.name.contains(abi, ignoreCase = true) } }?.let {
+            return it
+        }
+        return apkAssets.first()
     }
 
     /**

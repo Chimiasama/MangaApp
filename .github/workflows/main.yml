@@ -75,7 +75,7 @@ jobs:
         run: |
           BUILD_TYPE="${{ github.event.inputs.build_type || 'debug' }}"
           if [ "$BUILD_TYPE" = "release" ]; then
-            ./gradlew assembleRelease --stacktrace
+            ./gradlew assembleRelease -PsplitApks=true --stacktrace
           else
             ./gradlew assembleDebug --stacktrace
           fi
