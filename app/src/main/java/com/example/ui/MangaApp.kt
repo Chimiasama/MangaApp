@@ -269,6 +269,7 @@ fun MangaApp(
             val chapters = exportZipState.pendingChapters
             if (chapters.isNotEmpty()) {
                 safExportPayload = chapters to fileName
+                com.example.data.icons.AppIconManager.suppressNextSync()
                 exportZipFileLauncher.launch(fileName)
             }
         },
@@ -281,7 +282,10 @@ fun MangaApp(
                 mangaViewModel.exportChaptersToSavedFolder(downloadContext, exportZipState.pendingChapters, folderUri, fileName)
             }
         },
-        onPickCustomFolder = { pickExportFolderLauncher.launch(null) },
+        onPickCustomFolder = {
+            com.example.data.icons.AppIconManager.suppressNextSync()
+            pickExportFolderLauncher.launch(null)
+        },
         onDismiss = mangaViewModel::dismissZipExport
     )
 
@@ -594,8 +598,14 @@ fun MangaApp(
                     translationModelState = translationModelState,
                     onDownloadTranslationModel = settingsViewModel::downloadTranslationModel,
                     backupState = backupState,
-                    onSaveBackup = { createBackup.launch("MangaReader-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.json") },
-                    onOpenBackup = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+                    onSaveBackup = {
+                        com.example.data.icons.AppIconManager.suppressNextSync()
+                        createBackup.launch("MangaReader-backup-${java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())}.json")
+                    },
+                    onOpenBackup = {
+                        com.example.data.icons.AppIconManager.suppressNextSync()
+                        openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                    },
                     onRestoreBackup = { settingsViewModel.restoreBackup(context.applicationContext, mangaViewModel::prepareForBackupRestore) },
                     onCancelBackupRestore = settingsViewModel::cancelBackupRestore,
                     onFavoriteUpdateIntervalChanged = { hours ->
@@ -623,7 +633,10 @@ fun MangaApp(
                     onBatterySaverToggled = { enabled -> settingsViewModel.setBatterySaverEnabled(enabled) },
                     onBatterySaverDimPercentChanged = { percent -> settingsViewModel.setBatterySaverDimPercent(percent) },
                     onNsfwToggled = { enabled -> settingsViewModel.setNsfwEnabled(enabled) },
-                    onChooseExportFolder = { pickExportFolderLauncher.launch(null) },
+                    onChooseExportFolder = {
+                        com.example.data.icons.AppIconManager.suppressNextSync()
+                        pickExportFolderLauncher.launch(null)
+                    },
                     onClearExportFolder = { settingsViewModel.setExportFolderUri(context, null) },
                     onAppIconModeSelected = { mode -> settingsViewModel.setAppIconMode(context, mode) }
                 )
@@ -708,7 +721,10 @@ fun MangaApp(
                     onViewportChanged = mangaViewModel::updateReaderViewport,
                     onChapterSelected = mangaViewModel::selectReaderChapter,
                     onRetryChapter = { mangaViewModel.retryReaderChapter() },
-                    onVerifySource = { url -> verification.launch(android.content.Intent(downloadContext, com.example.MangaDashVerificationActivity::class.java).putExtra("url", url)) },
+                    onVerifySource = { url ->
+                        com.example.data.icons.AppIconManager.suppressNextSync()
+                        verification.launch(android.content.Intent(downloadContext, com.example.MangaDashVerificationActivity::class.java).putExtra("url", url))
+                    },
                     readerMode = settingsState.readerMode,
                     readerOrientation = settingsState.readerOrientation,
                     onReaderOrientationChanged = settingsViewModel::setReaderOrientation,

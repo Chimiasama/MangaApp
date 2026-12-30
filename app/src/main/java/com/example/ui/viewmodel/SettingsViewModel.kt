@@ -391,6 +391,7 @@ class SettingsViewModel(
     fun setAppIconMode(context: Context, mode: String) {
         viewModelScope.launch {
             preferencesRepository.setAppIconMode(mode)
+            preferencesRepository.setLastAutoIconDate(com.example.data.icons.AppIconOption.dateKey())
             preferencesRepository.resetSpecialGreetingCounter()
             val dailyIdx = preferencesRepository.dailyIconIndex.first()
             val resolved = com.example.data.icons.AppIconOption.resolveForMode(mode, dailyRotationIndex = dailyIdx)

@@ -19,8 +19,8 @@ data class HomeSection(
     val position: Int = 0
 )
 
-val HOME_CAROUSEL_LIMIT_STEPS: List<Int> = listOf(50, 100, 200, 300, 500)
-val HOME_CAROUSEL_ALLOWED_COUNTS: Set<Int> = setOf(10, 20, 30) + HOME_CAROUSEL_LIMIT_STEPS
+val HOME_CAROUSEL_LIMIT_STEPS: List<Int> = listOf(50, 100, 150, 200, 250, 300, 350, 400, 450, 500)
+val HOME_CAROUSEL_ALLOWED_COUNTS: Set<Int> = setOf(10, 20, 30, 40) + HOME_CAROUSEL_LIMIT_STEPS
 const val HOME_CAROUSEL_MAX_LIMIT: Int = 500
 
 fun nextHomeCarouselLimit(current: Int): Int? = HOME_CAROUSEL_LIMIT_STEPS.firstOrNull { it > current }

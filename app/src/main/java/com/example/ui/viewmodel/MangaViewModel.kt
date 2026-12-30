@@ -345,36 +345,33 @@ class MangaViewModel(
         }
         publishHome(loading = true)
 
-        // 2. Refresh all distinct pools in parallel and publish each section the moment it finishes.
+        // 2. Refresh distinct pools sequentially in carousel order so the first carousel
+        // renders smoothly without a burst of concurrent network and DB work on startup.
         var failure: String? = null
-        kotlinx.coroutines.coroutineScope {
-            sectionsByKey.keys.forEach { key ->
-                launch {
-                    try {
-                        val timeoutMs = if (key.sourceId == "mangadex") 10_000L else 8_000L
-                        val catalog = repository.loadCatalog(
-                            query = "",
-                            sourceId = key.sourceId,
-                            language = key.language,
-                            yearRange = key.yearRange,
-                            filters = key.filters,
-                            allowCachedFallback = !quick.isActive || quick.language == "all",
-                            fastHome = !quick.isActive,
-                            perSourceTimeoutMs = timeoutMs
-                        )
-                        if (catalog.warning != null) failure = "Não foi possível atualizar todas as seções."
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        if (catalog.items.isNotEmpty() || quick.isActive || key !in pools) {
-                            pools[key] = catalog.items
-                        }
-                        homeCatalogSections = buildSections(pools)
-                        publishHome(loading = true, error = failure)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        failure = "Não foi possível atualizar todas as seções."
-                    }
+        for (key in sectionsByKey.keys) {
+            try {
+                val timeoutMs = if (key.sourceId == "mangadex") 10_000L else 8_000L
+                val catalog = repository.loadCatalog(
+                    query = "",
+                    sourceId = key.sourceId,
+                    language = key.language,
+                    yearRange = key.yearRange,
+                    filters = key.filters,
+                    allowCachedFallback = !quick.isActive || quick.language == "all",
+                    fastHome = !quick.isActive,
+                    perSourceTimeoutMs = timeoutMs
+                )
+                if (catalog.warning != null) failure = "Não foi possível atualizar todas as seções."
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (catalog.items.isNotEmpty() || quick.isActive || key !in pools) {
+                    pools[key] = catalog.items
                 }
+                homeCatalogSections = buildSections(pools)
+                publishHome(loading = true, error = failure)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failure = "Não foi possível atualizar todas as seções."
             }
         }
         homeCatalogSections = buildSections(pools)

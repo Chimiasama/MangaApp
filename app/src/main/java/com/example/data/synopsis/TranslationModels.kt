@@ -22,13 +22,35 @@ internal interface TranslationModelBackend {
 }
 /** English is the ML Kit pivot; only the Portuguese model must be stored for EN → PT. */
 internal class MlKitTranslationModels : TranslationModelBackend {
-    override suspend fun isReady(): Boolean = RemoteModelManager.getInstance().isModelDownloaded(
-        TranslateRemoteModel.Builder(TranslateLanguage.PORTUGUESE).build()).awaitSynopsis()
+    override suspend fun isReady(): Boolean {
+        if (cachedPortugueseReady) return true
+        val manager = RemoteModelManager.getInstance()
+        val direct = runCatching {
+            manager.isModelDownloaded(TranslateRemoteModel.Builder(TranslateLanguage.PORTUGUESE).build()).awaitSynopsis()
+        }.getOrDefault(false)
+        if (direct) {
+            cachedPortugueseReady = true
+            return true
+        }
+        // Fallback: some Play Services / ML Kit builds lag on single-model queries right after download.
+        val fromList = runCatching {
+            manager.getDownloadedModels(TranslateRemoteModel::class.java).awaitSynopsis()
+                .any { it.language == TranslateLanguage.PORTUGUESE }
+        }.getOrDefault(false)
+        if (fromList) cachedPortugueseReady = true
+        return fromList
+    }
     override suspend fun download() {
         val translator = Translation.getClient(TranslatorOptions.Builder()
             .setSourceLanguage(TranslateLanguage.ENGLISH).setTargetLanguage(TranslateLanguage.PORTUGUESE).build())
-        try { translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).awaitSynopsis() }
-        finally { translator.close() }
+        try {
+            translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).awaitSynopsis()
+            cachedPortugueseReady = true
+        } finally { translator.close() }
+    }
+    companion object {
+        @Volatile private var cachedPortugueseReady: Boolean = false
+        internal fun resetCacheForTests() { cachedPortugueseReady = false }
     }
 }
 
@@ -45,9 +67,14 @@ class PersistentTranslationModels(context: Context) : TranslationModelController
     override val state = combine(work.getWorkInfosForUniqueWorkFlow(WORK_NAME), refreshes) { infos, _ -> infos }
         .mapLatest { infos ->
             try {
-                val ready = withTimeoutOrNull(10_000) { MlKitTranslationModels().isReady() }
-                if (ready == null) TranslationModelUiState(TranslationModelStatus.FAILED, "A verificação do tradutor demorou demais. Tente novamente.")
-                else translationModelState(ready, infos.map { it.state }, infos.firstNotNullOfOrNull { it.outputData.getString(ERROR) })
+                val ready = withTimeoutOrNull(15_000) { MlKitTranslationModels().isReady() }
+                val succeededPreviously = infos.any { it.state == WorkInfo.State.SUCCEEDED }
+                when {
+                    ready == true -> translationModelState(true, infos.map { it.state })
+                    ready == null && succeededPreviously -> TranslationModelUiState(TranslationModelStatus.READY)
+                    ready == null -> TranslationModelUiState(TranslationModelStatus.FAILED, "A verificação do tradutor demorou demais. Tente novamente.")
+                    else -> translationModelState(false, infos.map { it.state }, infos.firstNotNullOfOrNull { it.outputData.getString(ERROR) })
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 android.util.Log.w("TranslationModels", "Falha ao verificar o tradutor", error)

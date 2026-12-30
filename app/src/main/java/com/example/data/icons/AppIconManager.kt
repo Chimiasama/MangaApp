@@ -416,6 +416,26 @@ object AppIconManager {
     fun componentName(packageName: String, option: AppIconOption): ComponentName =
         ComponentName(packageName, aliasClassName(option))
 
+    @Volatile
+    private var suppressSyncUntilElapsedMs: Long = 0L
+
+    /**
+     * Suppresses automatic icon sync during the next onStop() (e.g. when opening
+     * system file pickers, permission dialogs, or the CAPTCHA verification WebView),
+     * preventing Android from killing the process while waiting for the result.
+     */
+    fun suppressNextSync(windowMs: Long = 60_000L) {
+        suppressSyncUntilElapsedMs = System.nanoTime() / 1_000_000L + windowMs
+    }
+
+    /** Returns true (and clears the flag) if an automatic sync was suppressed. */
+    fun consumeSuppressedSync(): Boolean {
+        val until = suppressSyncUntilElapsedMs
+        if (until == 0L) return false
+        suppressSyncUntilElapsedMs = 0L
+        return (System.nanoTime() / 1_000_000L) <= until
+    }
+
     /**
      * Switches the active launcher activity-alias to [target].
      * Enables the new alias before disabling the previous ones to prevent launcher hiccups.

@@ -134,6 +134,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_SPECIAL_GREETING_DATE = stringPreferencesKey("last_special_greeting_date")
         val LAST_SPECIAL_GREETING_COUNT = intPreferencesKey("last_special_greeting_count")
         val DAILY_ICON_INDEX = intPreferencesKey("daily_icon_index")
+        val LAST_AUTO_ICON_DATE = stringPreferencesKey("last_auto_icon_date")
     }
 
     val cachedNsfw: Boolean get() = false
@@ -222,6 +223,16 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[DAILY_ICON_INDEX] = nextIndex
         }
         return nextIndex
+    }
+
+    val lastAutoIconDate: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[LAST_AUTO_ICON_DATE]
+    }
+
+    suspend fun setLastAutoIconDate(dateKey: String) {
+        context.dataStore.edit { prefs ->
+            prefs[LAST_AUTO_ICON_DATE] = dateKey
+        }
     }
 
     val readerMode: Flow<String> = context.dataStore.data.map { prefs ->

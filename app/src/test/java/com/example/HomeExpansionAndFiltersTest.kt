@@ -34,18 +34,24 @@ class HomeExpansionAndFiltersTest {
 
     @Test
     fun carouselLimitStepsAdvanceFrom30To500AndPersistInHomeSections() {
-        assertEquals(listOf(50, 100, 200, 300, 500), HOME_CAROUSEL_LIMIT_STEPS)
+        assertEquals(listOf(50, 100, 150, 200, 250, 300, 350, 400, 450, 500), HOME_CAROUSEL_LIMIT_STEPS)
         assertEquals(50, nextHomeCarouselLimit(20))
         assertEquals(50, nextHomeCarouselLimit(30))
+        assertEquals(50, nextHomeCarouselLimit(40))
         assertEquals(100, nextHomeCarouselLimit(50))
-        assertEquals(200, nextHomeCarouselLimit(100))
-        assertEquals(300, nextHomeCarouselLimit(200))
-        assertEquals(500, nextHomeCarouselLimit(300))
+        assertEquals(150, nextHomeCarouselLimit(100))
+        assertEquals(200, nextHomeCarouselLimit(150))
+        assertEquals(250, nextHomeCarouselLimit(200))
+        assertEquals(300, nextHomeCarouselLimit(250))
+        assertEquals(350, nextHomeCarouselLimit(300))
+        assertEquals(400, nextHomeCarouselLimit(350))
+        assertEquals(450, nextHomeCarouselLimit(400))
+        assertEquals(500, nextHomeCarouselLimit(450))
         assertNull(nextHomeCarouselLimit(500))
 
-        val section = HomeSection("expanded", "Populares", itemCount = 300)
+        val section = HomeSection("expanded", "Populares", itemCount = 350)
         val roundTrip = HomeSections.decode(HomeSections.encode(listOf(section)))
-        assertEquals(300, roundTrip.single().itemCount)
+        assertEquals(350, roundTrip.single().itemCount)
     }
 
     @Test

@@ -105,18 +105,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (isChangingConfigurations) return
+        if (com.example.data.icons.AppIconManager.consumeSuppressedSync()) return
         lifecycleScope.launch {
             val now = java.util.Calendar.getInstance()
+            val todayKey = com.example.data.icons.AppIconOption.dateKey(now)
             val mode = preferencesRepository.appIconMode.first()
-            val nextDailyIdx = if (
-                mode == com.example.data.icons.APP_ICON_MODE_AUTO &&
+            val lastSyncDate = preferencesRepository.lastAutoIconDate.first()
+            val isAutoMode = mode == com.example.data.icons.APP_ICON_MODE_AUTO
+            val isEverydayRotation = isAutoMode &&
                 com.example.data.icons.AppIconOption.forCalendar(now) == com.example.data.icons.AppIconOption.DEFAULT &&
                 !com.example.data.icons.AppIconOption.isCapybaraSurpriseDay(now)
-            ) {
+
+            // Only advance/switch automatic launcher icons at most once per calendar day
+            // so leaving MainActivity briefly never kills the app or flickers the icon.
+            if (isEverydayRotation && lastSyncDate == todayKey) return@launch
+
+            val nextDailyIdx = if (isEverydayRotation) {
                 preferencesRepository.advanceDailyIconIndex()
             } else {
                 preferencesRepository.dailyIconIndex.first()
             }
+            // Persist the date before calling PackageManager in case the OS terminates the process.
+            preferencesRepository.setLastAutoIconDate(todayKey)
             com.example.data.icons.AppIconManager.syncForMode(applicationContext, mode, now, nextDailyIdx)
         }
     }

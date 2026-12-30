@@ -86,9 +86,8 @@ fun HomeSectionsEditor(sections: List<HomeSection>, sources: List<MangaSource>, 
                     OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Nome da seção") },
                         singleLine = true, modifier = Modifier.fillMaxWidth().testTag("home_section_title"))
                     Text("Quantidade de itens", Modifier.padding(top = 12.dp))
-                    val countOptions = remember(draft.itemCount) {
-                        (listOf(30) + HOME_CAROUSEL_LIMIT_STEPS + listOfNotNull(draft.itemCount.takeIf { it in setOf(10, 20) }))
-                            .distinct().sorted()
+                    val countOptions = remember {
+                        HOME_CAROUSEL_ALLOWED_COUNTS.sorted()
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

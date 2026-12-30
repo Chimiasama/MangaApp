@@ -149,4 +149,11 @@ class AppIconManagerTest {
         assertEquals("com.example.LauncherDailyBed", com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.DAILY_BED))
         assertEquals("com.example.LauncherDailyCapybara", com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.DAILY_CAPYBARA))
     }
+
+    @Test
+    fun `suppressNextSync suppresses only the next automatic icon sync`() {
+        com.example.data.icons.AppIconManager.suppressNextSync(windowMs = 60_000L)
+        assertTrue(com.example.data.icons.AppIconManager.consumeSuppressedSync())
+        assertTrue(!com.example.data.icons.AppIconManager.consumeSuppressedSync())
+    }
 }
