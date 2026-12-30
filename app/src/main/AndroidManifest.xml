@@ -42,6 +42,48 @@
         </activity-alias>
 
         <activity-alias
+            android:name=".LauncherDailyReading"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_daily_reading"
+            android:roundIcon="@mipmap/ic_launcher_daily_reading_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherDailyBed"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_daily_bed"
+            android:roundIcon="@mipmap/ic_launcher_daily_bed_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherDailyCapybara"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_daily_capybara"
+            android:roundIcon="@mipmap/ic_launcher_daily_capybara_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
             android:name=".LauncherFirstChat"
             android:enabled="false"
             android:exported="true"

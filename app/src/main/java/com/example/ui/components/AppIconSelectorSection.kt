@@ -133,12 +133,46 @@ fun AppIconSelectorCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Balanced full-width row for the everyday default icon.
-                AppIconDefaultRow(
-                    option = AppIconOption.DEFAULT,
-                    isSelected = selectedMode == AppIconOption.DEFAULT.id,
-                    isAutoMatch = isAuto && activeToday == AppIconOption.DEFAULT,
-                    onClick = { onModeSelected(AppIconOption.DEFAULT.id) }
+                Text(
+                    text = "Ícones do dia a dia",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Alternam ao fechar o app (sem mensagem). A capivara aparece de surpresa aos domingos e dias 7, 14, 21 e 28.",
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                AppIconOption.dailyOptions.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { option ->
+                            AppIconOptionTile(
+                                option = option,
+                                isSelected = selectedMode == option.id,
+                                isAutoMatch = isAuto && activeToday == option,
+                                onClick = { onModeSelected(option.id) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        repeat(2 - rowItems.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Datas comemorativas",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 val specialRows = AppIconOption.specialOptions.chunked(3)
@@ -292,81 +326,16 @@ private fun AppIconLargePreview(
                     }
                 } else {
                     Text(
-                        text = "Ícone padrão exibido nos dias comuns.",
+                        text = if (target == AppIconOption.DAILY_CAPYBARA) {
+                            "Aparece de surpresa aos domingos e nos dias 7, 14, 21 e 28 (sem mensagem de abertura)."
+                        } else {
+                            "Alterna automaticamente no dia a dia quando você fecha o app (sem mensagem de abertura)."
+                        },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppIconDefaultRow(
-    option: AppIconOption,
-    isSelected: Boolean,
-    isAutoMatch: Boolean,
-    onClick: () -> Unit
-) {
-    val highlighted = isSelected || isAutoMatch
-    val borderColor = when {
-        isSelected -> MaterialTheme.colorScheme.primary
-        isAutoMatch -> MaterialTheme.colorScheme.secondary
-        else -> MaterialTheme.colorScheme.outlineVariant
-    }
-    val previewPainter = if (LocalInspectionMode.current) painterResource(option.previewRes) else null
-
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        },
-        border = BorderStroke(if (highlighted) 2.dp else 1.dp, borderColor),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .testTag("icon_option_${option.id}")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            AsyncImage(
-                model = option.previewRes,
-                contentDescription = "Prévia do ícone ${option.label}",
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = option.label,
-                    fontSize = 13.sp,
-                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = option.dateLabel,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (isSelected) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Selecionado",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
             }
         }
     }

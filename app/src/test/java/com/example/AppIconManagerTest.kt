@@ -54,11 +54,33 @@ class AppIconManagerTest {
     }
 
     @Test
-    fun `regular dates fall back to default icon`() {
-        assertEquals(AppIconOption.DEFAULT, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 12, 30)))
-        assertEquals(AppIconOption.DEFAULT, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2027, 1, 2)))
-        assertEquals(AppIconOption.DEFAULT, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 6, 11)))
-        assertEquals(AppIconOption.DEFAULT, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 7, 6)))
+    fun `regular dates rotate through everyday icons and surprise with capybara`() {
+        // 2026-12-30 is Wednesday (regular day)
+        assertEquals(AppIconOption.DEFAULT, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 12, 30), dailyRotationIndex = 0))
+        assertEquals(AppIconOption.DAILY_READING, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 12, 30), dailyRotationIndex = 1))
+        assertEquals(AppIconOption.DAILY_BED, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 12, 30), dailyRotationIndex = 2))
+        assertEquals(1, AppIconOption.nextDailyRotationIndex(0))
+        assertEquals(2, AppIconOption.nextDailyRotationIndex(1))
+        assertEquals(0, AppIconOption.nextDailyRotationIndex(2))
+
+        // Regular Saturday 2027-01-02 -> everyday rotation
+        assertEquals(AppIconOption.DAILY_READING, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2027, 1, 2), dailyRotationIndex = 1))
+        // Regular Sunday 2027-01-03 -> Capybara surprise day!
+        assertEquals(AppIconOption.DAILY_CAPYBARA, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2027, 1, 3), dailyRotationIndex = 0))
+        // Day 14 (2027-01-14 Thursday, % 7 == 0) -> Capybara surprise day!
+        assertEquals(AppIconOption.DAILY_CAPYBARA, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2027, 1, 14), dailyRotationIndex = 2))
+
+        // Special holidays ALWAYS override Sunday capybara (Easter 2026-04-05 and Wife Birthday 2026-07-05 are Sundays)
+        assertEquals(AppIconOption.EASTER, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 4, 5), dailyRotationIndex = 1))
+        assertEquals(AppIconOption.WIFE_BIRTHDAY, AppIconOption.resolveForMode(APP_ICON_MODE_AUTO, calendarOf(2026, 7, 5), dailyRotationIndex = 2))
+
+        // None of the everyday icons display an opening greeting
+        AppIconOption.dailyOptions.forEach { option ->
+            assertTrue("Daily icon ${option.id} should not be special", !option.isSpecialDay)
+            assertNull("Daily icon ${option.id} should have no greeting", AppIconOption.greetingFor(option))
+        }
+        assertEquals(19, AppIconOption.specialOptions.size)
+        assertEquals(4, AppIconOption.dailyOptions.size)
     }
 
     @Test
@@ -123,5 +145,8 @@ class AppIconManagerTest {
         val aliasClass = com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.CHRISTMAS)
         assertEquals("com.example.LauncherChristmas", aliasClass)
         assertTrue(!aliasClass.startsWith("com.aistudio.mangareader.kmvpxz"))
+        assertEquals("com.example.LauncherDailyReading", com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.DAILY_READING))
+        assertEquals("com.example.LauncherDailyBed", com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.DAILY_BED))
+        assertEquals("com.example.LauncherDailyCapybara", com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.DAILY_CAPYBARA))
     }
 }

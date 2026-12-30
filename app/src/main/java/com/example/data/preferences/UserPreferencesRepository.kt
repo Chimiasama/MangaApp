@@ -133,6 +133,7 @@ class UserPreferencesRepository(private val context: Context) {
         val APP_ICON_MODE = stringPreferencesKey("app_icon_mode")
         val LAST_SPECIAL_GREETING_DATE = stringPreferencesKey("last_special_greeting_date")
         val LAST_SPECIAL_GREETING_COUNT = intPreferencesKey("last_special_greeting_count")
+        val DAILY_ICON_INDEX = intPreferencesKey("daily_icon_index")
     }
 
     val cachedNsfw: Boolean get() = false
@@ -207,6 +208,20 @@ class UserPreferencesRepository(private val context: Context) {
             prefs.remove(LAST_SPECIAL_GREETING_DATE)
             prefs.remove(LAST_SPECIAL_GREETING_COUNT)
         }
+    }
+
+    val dailyIconIndex: Flow<Int> = context.dataStore.data.map { prefs ->
+        (prefs[DAILY_ICON_INDEX] ?: 0).mod(com.example.data.icons.AppIconOption.dailyRotationOptions.size)
+    }
+
+    suspend fun advanceDailyIconIndex(): Int {
+        var nextIndex = 0
+        context.dataStore.edit { prefs ->
+            val current = prefs[DAILY_ICON_INDEX] ?: 0
+            nextIndex = com.example.data.icons.AppIconOption.nextDailyRotationIndex(current)
+            prefs[DAILY_ICON_INDEX] = nextIndex
+        }
+        return nextIndex
     }
 
     val readerMode: Flow<String> = context.dataStore.data.map { prefs ->

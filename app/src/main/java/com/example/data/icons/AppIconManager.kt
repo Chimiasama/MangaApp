@@ -32,11 +32,41 @@ enum class AppIconOption(
         id = "default",
         aliasName = ".LauncherDefault",
         label = "Padrão",
-        dateLabel = "Outros dias",
+        dateLabel = "Dia a dia",
         dates = emptyList(),
         greetingTitle = null,
         greetingMessage = null,
         previewRes = R.drawable.ic_manga_reader_icon
+    ),
+    DAILY_READING(
+        id = "daily_reading",
+        aliasName = ".LauncherDailyReading",
+        label = "Lendo na poltrona",
+        dateLabel = "Dia a dia",
+        dates = emptyList(),
+        greetingTitle = null,
+        greetingMessage = null,
+        previewRes = R.drawable.img_icon_daily_reading
+    ),
+    DAILY_BED(
+        id = "daily_bed",
+        aliasName = ".LauncherDailyBed",
+        label = "Juntos na cama",
+        dateLabel = "Dia a dia",
+        dates = emptyList(),
+        greetingTitle = null,
+        greetingMessage = null,
+        previewRes = R.drawable.img_icon_daily_bed
+    ),
+    DAILY_CAPYBARA(
+        id = "daily_capybara",
+        aliasName = ".LauncherDailyCapybara",
+        label = "Capivara leitora",
+        dateLabel = "Dom · 7/14/21/28",
+        dates = emptyList(),
+        greetingTitle = null,
+        greetingMessage = null,
+        previewRes = R.drawable.img_icon_daily_capybara
     ),
     NEW_YEAR(
         id = "new_year",
@@ -232,7 +262,9 @@ enum class AppIconOption(
     val isSpecialDay: Boolean get() = greetingTitle != null && greetingMessage != null
 
     companion object {
-        val specialOptions: List<AppIconOption> = entries.filter { it != DEFAULT }
+        val dailyRotationOptions: List<AppIconOption> = listOf(DEFAULT, DAILY_READING, DAILY_BED)
+        val dailyOptions: List<AppIconOption> = listOf(DEFAULT, DAILY_READING, DAILY_BED, DAILY_CAPYBARA)
+        val specialOptions: List<AppIconOption> = entries.filter { it.isSpecialDay }
 
         val validModes: Set<String> = buildSet {
             add(APP_ICON_MODE_AUTO)
@@ -292,10 +324,26 @@ enum class AppIconOption(
         fun forDate(month: Int, day: Int): AppIconOption =
             entries.firstOrNull { (month to day) in it.dates } ?: DEFAULT
 
-        /** Resolves which launcher icon should be active for the given [mode] and [calendar]. */
-        fun resolveForMode(mode: String?, calendar: Calendar = Calendar.getInstance()): AppIconOption {
+        /** Surprise rule for the cute capybara: non-holiday Sundays and days 7, 14, 21, and 28. */
+        fun isCapybaraSurpriseDay(calendar: Calendar): Boolean =
+            calendar.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY ||
+                calendar.get(Calendar.DAY_OF_MONTH) % 7 == 0
+
+        /** Advances the everyday icon rotation index cleanly within [dailyRotationOptions]. */
+        fun nextDailyRotationIndex(currentIndex: Int): Int =
+            (currentIndex + 1).mod(dailyRotationOptions.size)
+
+        /** Resolves which launcher icon should be active for the given [mode], [calendar], and [dailyRotationIndex]. */
+        fun resolveForMode(
+            mode: String?,
+            calendar: Calendar = Calendar.getInstance(),
+            dailyRotationIndex: Int = 0
+        ): AppIconOption {
             if (mode.isNullOrBlank() || mode == APP_ICON_MODE_AUTO) {
-                return forCalendar(calendar)
+                val special = forCalendar(calendar)
+                if (special != DEFAULT) return special
+                if (isCapybaraSurpriseDay(calendar)) return DAILY_CAPYBARA
+                return dailyRotationOptions[dailyRotationIndex.mod(dailyRotationOptions.size)]
             }
             return fromId(mode) ?: DEFAULT
         }
@@ -410,8 +458,13 @@ object AppIconManager {
         return true
     }
 
-    fun syncForMode(context: Context, mode: String?, calendar: Calendar = Calendar.getInstance()): Boolean {
-        val target = AppIconOption.resolveForMode(mode, calendar)
+    fun syncForMode(
+        context: Context,
+        mode: String?,
+        calendar: Calendar = Calendar.getInstance(),
+        dailyRotationIndex: Int = 0
+    ): Boolean {
+        val target = AppIconOption.resolveForMode(mode, calendar, dailyRotationIndex)
         return runCatching { applyIcon(context, target) }
             .onFailure { android.util.Log.e("AppIconManager", "Falha ao sincronizar ícone ${target.id}", it) }
             .getOrDefault(false)

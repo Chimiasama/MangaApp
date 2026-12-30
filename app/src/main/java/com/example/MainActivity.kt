@@ -106,8 +106,18 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         lifecycleScope.launch {
+            val now = java.util.Calendar.getInstance()
             val mode = preferencesRepository.appIconMode.first()
-            com.example.data.icons.AppIconManager.syncForMode(applicationContext, mode)
+            val nextDailyIdx = if (
+                mode == com.example.data.icons.APP_ICON_MODE_AUTO &&
+                com.example.data.icons.AppIconOption.forCalendar(now) == com.example.data.icons.AppIconOption.DEFAULT &&
+                !com.example.data.icons.AppIconOption.isCapybaraSurpriseDay(now)
+            ) {
+                preferencesRepository.advanceDailyIconIndex()
+            } else {
+                preferencesRepository.dailyIconIndex.first()
+            }
+            com.example.data.icons.AppIconManager.syncForMode(applicationContext, mode, now, nextDailyIdx)
         }
     }
 
@@ -129,7 +139,8 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 val now = java.util.Calendar.getInstance()
                 val mode = preferencesRepository.appIconMode.first()
-                val activeOption = com.example.data.icons.AppIconOption.resolveForMode(mode, now)
+                val dailyIdx = preferencesRepository.dailyIconIndex.first()
+                val activeOption = com.example.data.icons.AppIconOption.resolveForMode(mode, now, dailyIdx)
                 if (activeOption.isSpecialDay) {
                     val key = com.example.data.icons.AppIconOption.greetingKey(activeOption, now)
                     val lastKey = preferencesRepository.lastSpecialGreetingDate.first()
