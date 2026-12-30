@@ -363,7 +363,7 @@ class MangaViewModel(
                     yearRange = key.yearRange,
                     filters = key.filters,
                     allowCachedFallback = !quick.isActive || quick.language == "all",
-                    fastHome = !quick.isActive,
+                    fastHome = !quick.classifications.isActive,
                     perSourceTimeoutMs = timeoutMs
                 )
                 if (catalog.verificationUrl != null) {

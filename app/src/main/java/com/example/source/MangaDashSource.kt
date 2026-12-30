@@ -44,12 +44,16 @@ class MangaDashSource(
     override suspend fun getPopularManga(language: String) = searchManga("", language)
     override suspend fun searchManga(query: String) = searchManga(query, lang)
 
-    private fun catalogUrl(query: String, year: Int? = null, genre: String? = null): String = "$baseUrl/mangas".toHttpUrl().newBuilder().apply {
+    private fun catalogUrl(
+        query: String,
+        year: Int? = null,
+        category: String? = null,
+        status: String? = null
+    ): String = "$baseUrl/mangas".toHttpUrl().newBuilder().apply {
         if (query.isNotBlank()) addQueryParameter("q", query.trim())
         if (year != null) addQueryParameter("ano", year.toString())
-        if (!genre.isNullOrBlank()) {
-            addQueryParameter("genero", genre.trim().lowercase())
-        }
+        if (!category.isNullOrBlank()) addQueryParameter("categoria", category.trim().lowercase())
+        if (!status.isNullOrBlank()) addQueryParameter("status", status)
     }.build().toString()
 
     private fun parseCatalog(doc: Document): List<MangaModel> =
@@ -111,23 +115,25 @@ class MangaDashSource(
 
     override suspend fun getFilteredCatalog(query: String, language: String, yearRange: String, filters: CatalogFilters): List<MangaModel> = withContext(Dispatchers.IO) {
         if (!supportsLanguage(language)) return@withContext emptyList()
-        val genreFilter = filters.included.firstOrNull { it.startsWith("genre:") }
-        val genreSlug = genreFilter?.substringAfter("genre:")?.takeIf { it.isNotBlank() }
+        val categoryFilterId = filters.included.firstOrNull { it in CATEGORY_SLUGS }
+        val categorySlug = categoryFilterId?.let { CATEGORY_SLUGS[it] }
+        val statusFilterId = filters.included.firstOrNull { it in STATUS_PARAMS }
+        val statusParam = statusFilterId?.let { STATUS_PARAMS[it] }
 
         val bounds = yearRange.split("-").mapNotNull { it.toIntOrNull() }
         val candidates = if (bounds.size == 2) {
-            val url = catalogUrl(query, genre = genreSlug)
+            val url = catalogUrl(query, category = categorySlug, status = statusParam)
             val doc = Jsoup.parse(fetch(url), url)
             if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
             val years = doc.select("#filterAno option").mapNotNull { it.attr("value").toIntOrNull() }
                 .filter { it in bounds[0]..bounds[1] }.distinct()
             years.flatMap { year ->
                 coroutineContext.ensureActive()
-                val filteredUrl = catalogUrl(query, year, genreSlug)
+                val filteredUrl = catalogUrl(query, year, categorySlug, statusParam)
                 parseCatalog(Jsoup.parse(fetch(filteredUrl), filteredUrl))
             }.distinctBy { it.url }
         } else {
-            val url = catalogUrl(query, genre = genreSlug)
+            val url = catalogUrl(query, category = categorySlug, status = statusParam)
             val doc = Jsoup.parse(fetch(url), url)
             if (MangaDashSession.isVerification(doc)) throw SourceVerificationRequiredException(url)
             val all = parseCatalog(doc).toMutableList()
@@ -146,9 +152,57 @@ class MangaDashSource(
             }
             all.distinctBy { it.url }
         }
-        // Do not fetch getMangaDetails() per card here: with SourceHttp's per-host rate limit
-        // (1.5s/request), 20-60 cards take 30-90+ seconds and always exceed Home/Browse timeouts.
-        candidates
+        // Attach only the metadata verified by the server-side query so downstream local
+        // CatalogFilters.matches() keeps results without firing N+1 detail requests.
+        val appliedGenreLabel = categoryFilterId?.let { CatalogTaxonomy.byId[it]?.label }
+        val appliedStatus = statusFilterId?.substringAfter(':')
+        if (appliedGenreLabel == null && appliedStatus == null) return@withContext candidates
+        candidates.map { manga ->
+            val genres = if (appliedGenreLabel != null && appliedGenreLabel !in manga.genres) {
+                manga.genres + appliedGenreLabel
+            } else manga.genres
+            val status = if (appliedStatus != null && (manga.status.isBlank() || manga.status.equals("Unknown", true))) {
+                appliedStatus
+            } else manga.status
+            manga.copy(genres = genres, status = status)
+        }
+    }
+
+    companion object {
+        // Verified against https://mangadash.net/mangas <select id="filterCategoria"> and <select id="filterStatus">.
+        internal val CATEGORY_SLUGS: Map<String, String> = mapOf(
+            "genre:action" to "acao",
+            "genre:adventure" to "aventura",
+            "genre:comedy" to "comedia",
+            "genre:sliceoflife" to "cotidianos",
+            "genre:drama" to "drama",
+            "genre:ecchi" to "ecchi",
+            "genre:sports" to "esportes",
+            "genre:fantasy" to "fantasia",
+            "genre:scifi" to "ficcao-cientifica",
+            "genre:harem" to "harem",
+            "genre:hentai" to "hentai",
+            "genre:historical" to "historico",
+            "genre:isekai" to "isekai",
+            "genre:mecha" to "mecha",
+            "genre:mystery" to "misterio",
+            "theme:music" to "musica",
+            "genre:psychological" to "psicologico",
+            "genre:romance" to "romance",
+            "public:seinen" to "seinen",
+            "public:shoujo" to "shoujo",
+            "public:shounen" to "shounen",
+            "theme:supernatural" to "sobrenatural",
+            "genre:thriller" to "suspense",
+            "genre:horror" to "terror",
+            "genre:tragedy" to "tragedy",
+            "genre:yaoi" to "yaoi"
+        )
+        internal val STATUS_PARAMS: Map<String, String> = mapOf(
+            "status:ongoing" to "Em Lançamento",
+            "status:completed" to "Concluído",
+            "status:hiatus" to "Em hiato"
+        )
     }
 
     private fun currentUrl(url: String): String {

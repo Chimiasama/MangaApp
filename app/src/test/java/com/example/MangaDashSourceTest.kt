@@ -78,4 +78,15 @@ class MangaDashSourceTest {
         try { source.getPages("https://mangadash.net/capitulo/1"); fail("PDF must require local rendering") }
         catch (expected: IOException) { assertTrue(expected.message!!.contains("cache")) }
     }
+
+    @Test fun `filtered catalog sends categoria and status parameters and preserves server-matched metadata`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val source = MangaDashSource(fetch = { calls += it; fixture("catalog") })
+        val filters = com.example.source.CatalogFilters(included = setOf("genre:action", "status:ongoing"))
+        val items = source.getFilteredCatalog("", "pt-br", "all", filters)
+        assertTrue(calls.first().contains("categoria=acao"))
+        assertTrue(calls.first().contains("status=Em%20Lan%C3%A7amento"))
+        assertTrue(items.isNotEmpty())
+        assertTrue(items.all { filters.matches(it) })
+    }
 }

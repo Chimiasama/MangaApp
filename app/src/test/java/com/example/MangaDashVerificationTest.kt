@@ -102,6 +102,6 @@ class MangaDashVerificationTest {
         )
         assertEquals(2, results.size)
         assertEquals(1, requested.size)
-        assertEquals("https://mangadash.net/mangas", requested.single())
+        assertEquals("https://mangadash.net/mangas?categoria=shounen", requested.single())
     }
 }

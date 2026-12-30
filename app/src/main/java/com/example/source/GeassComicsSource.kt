@@ -22,6 +22,7 @@ class GeassComicsSource(
     override val isNsfw: Boolean = false
     override val lang: String = "pt-BR"
     override val supportedLanguages: Set<String> = setOf("pt-br")
+    override val supportsNativeCatalogFiltering: Boolean = true
     override val canAggregateChapters: Boolean = false
     override val filterSupportNote: String =
         "Geass Comics fornece catálogo PT-BR via API JSON com tags, status e origem."
@@ -74,6 +75,14 @@ class GeassComicsSource(
             .toString()
         parseList(fetch(url))
     }
+
+    // /api/works already includes tags, status, kind, rating, and isNsfw.
+    override suspend fun getFilteredCatalog(
+        query: String,
+        language: String,
+        yearRange: String,
+        filters: CatalogFilters
+    ): List<MangaModel> = getCatalogManga(query, language, yearRange)
 
     internal fun parseList(json: String): List<MangaModel> {
         val root = JSONObject(json)

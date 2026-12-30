@@ -46,6 +46,7 @@ class HomeQuickFiltersViewModelTest {
                 override val baseUrl = "https://example.test"
                 override val isNsfw = false
                 override val lang = "en"
+                override val supportsNativeCatalogFiltering = true
                 override suspend fun getFilteredCatalog(query: String, language: String, yearRange: String, filters: CatalogFilters): List<MangaModel> {
                     requests += language to filters
                     return (1..30).map { target.copy(id = "$it", url = "$it", genres = listOf("Action")) } +

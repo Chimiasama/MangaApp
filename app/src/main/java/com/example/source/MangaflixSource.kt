@@ -87,7 +87,12 @@ class MangaflixSource(
                 it.absUrl("data-src").ifBlank { it.absUrl("src") }
             }.orEmpty()
 
-            val title = card.selectFirst("span.text-white, span.font-bold, .card-title, h3, h4")?.text()?.trim()
+            // Prefer semantic headings / clamped title spans before generic bold spans so
+            // featured badges ("Em destaque") and rank numbers ("1", "2") are never picked as titles.
+            val title = card.selectFirst("h2, h3, h4, .card-title, span.line-clamp-2, span.line-clamp-3, span.text-white.font-bold")
+                ?.text()?.trim()
+                ?: card.select("span.font-bold").firstOrNull { it.attr("aria-hidden") != "true" && !it.text().trim().all(Char::isDigit) && !it.text().trim().equals("Em destaque", true) }
+                    ?.text()?.trim()
                 ?: img?.attr("alt")?.removePrefix("Poster do Manga ")?.trim()
                 ?: ""
 
@@ -138,6 +143,7 @@ class MangaflixSource(
             val rawId = work["_id"]?.toString()?.trim().orEmpty()
             val name = work["name"]?.toString()?.trim().orEmpty()
             if (rawId.isBlank() || name.isBlank()) continue
+            if (work["is_novel"] == true || name.endsWith("(Novel)", ignoreCase = true)) continue
 
             val desc = work["description"]?.toString()?.trim().orEmpty()
             val posterMap = work["poster"] as? Map<*, *>
@@ -248,11 +254,18 @@ class MangaflixSource(
         val data = parsed["data"] as? Map<*, *> ?: return emptyList()
         val chaptersList = data["chapters"] as? List<*> ?: return emptyList()
 
-        val list = mutableListOf<ChapterModel>()
+        data class ParsedChapter(val chapter: ChapterModel, val isFull: Boolean)
+        val list = mutableListOf<ParsedChapter>()
         for (item in chaptersList) {
             val ch = item as? Map<*, *> ?: continue
             val chId = ch["_id"]?.toString()?.trim().orEmpty()
             if (chId.isBlank()) continue
+
+            val integrity = ch["pages_integrity_status"]?.toString()?.trim()?.lowercase()
+            if (integrity == "missing") continue
+            val totalPages = (ch["number_of_pages"] as? Number)?.toInt()
+            val completePages = (ch["number_of_complete_pages"] as? Number)?.toInt()
+            if (totalPages != null && totalPages > 0 && completePages == 0) continue
 
             val numberStr = ch["number"]?.toString()?.trim() ?: "1"
             val chapterNumber = numberStr.toFloatOrNull() ?: 1f
@@ -266,18 +279,23 @@ class MangaflixSource(
             val chapterUrl = "$apiUrl/v1/chapters/$chId?selected_language=pt-br"
 
             list.add(
-                ChapterModel(
-                    id = "mangaflix_$chId",
-                    title = title,
-                    chapterUrl = chapterUrl,
-                    chapterNumber = chapterNumber,
-                    dateUpload = date,
-                    language = "pt-br"
+                ParsedChapter(
+                    chapter = ChapterModel(
+                        id = "mangaflix_$chId",
+                        title = title,
+                        chapterUrl = chapterUrl,
+                        chapterNumber = chapterNumber,
+                        dateUpload = date,
+                        language = "pt-br"
+                    ),
+                    isFull = integrity == null || integrity == "full"
                 )
             )
         }
 
-        return list.sortedByDescending { it.chapterNumber }
+        return list
+            .sortedWith(compareByDescending<ParsedChapter> { it.chapter.chapterNumber }.thenByDescending { it.isFull })
+            .map { it.chapter }
     }
 
     override suspend fun getPages(chapterUrl: String): List<String> {

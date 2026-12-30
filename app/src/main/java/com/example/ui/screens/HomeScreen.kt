@@ -179,6 +179,8 @@ fun HomeScreen(
                 }
                 DropdownMenu(expanded = showSourceMenu, onDismissRequest = { showSourceMenu = false }) {
                     quickSources.forEach { (id, label) ->
+                        val source = availableSources.firstOrNull { it.id == id }
+                        val singleLang = source?.supportedLanguages?.takeIf { it.size == 1 && "all" !in it }?.firstOrNull()?.uppercase()
                         DropdownMenuItem(
                             text = { Text(label) },
                             leadingIcon = {
@@ -186,6 +188,15 @@ fun HomeScreen(
                                     checked = filters.sourceId == id,
                                     onCheckedChange = null
                                 )
+                            },
+                            trailingIcon = singleLang?.let { code ->
+                                {
+                                    Text(
+                                        code,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             },
                             modifier = Modifier.testTag("home_filter_source_$id"),
                             onClick = {
@@ -299,11 +310,32 @@ fun HomeScreen(
                     }
                 }
                 if (!state.isLoading && visibleSections.isEmpty() && state.error == null) item {
+                    val currentSource = availableSources.firstOrNull { it.id == filters.sourceId }
+                    val unsupportedLang = currentSource != null && !currentSource.supportsLanguage(filters.language)
+                    val suggestedLang = if (unsupportedLang) {
+                        currentSource.supportedLanguages.firstOrNull { it != "all" }
+                    } else null
+                    val suggestedLangLabel = suggestedLang?.let { com.example.ui.components.languageLabel(it) }
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (hasActiveFilter) "Nenhuma obra encontrada com os filtros selecionados."
-                            else "Nenhuma seção com resultados. Configure a tela inicial nos Ajustes.")
-                        if (hasActiveFilter) {
+                        Text(
+                            when {
+                                unsupportedLang -> "A fonte ${currentSource.name} não possui catálogo em $selectedLangLabel." +
+                                    if (suggestedLangLabel != null) " Idioma disponível: $suggestedLangLabel." else ""
+                                hasActiveFilter -> "Nenhuma obra encontrada com os filtros selecionados."
+                                else -> "Nenhuma seção com resultados. Configure a tela inicial nos Ajustes."
+                            }
+                        )
+                        if (suggestedLang != null && suggestedLangLabel != null) {
                             Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = { onQuickFiltersChanged(filters.copy(language = suggestedLang)) },
+                                modifier = Modifier.testTag("home_switch_supported_lang")
+                            ) {
+                                Text("Mudar para $suggestedLangLabel")
+                            }
+                        }
+                        if (hasActiveFilter) {
+                            Spacer(Modifier.height(4.dp))
                             TextButton(onClick = {
                                 clearFilters()
                             }) { Text("Limpar filtros") }

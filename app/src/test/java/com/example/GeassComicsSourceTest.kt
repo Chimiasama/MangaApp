@@ -2,6 +2,7 @@ package com.example
 
 import com.example.source.GeassComicsSource
 import kotlinx.coroutines.runBlocking
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,5 +60,25 @@ class GeassComicsSourceTest {
             listOf("https://cdn.geasscomics.xyz/p1.webp", "https://api.geasscomics.xyz/cdn/p2.webp"),
             pages
         )
+    }
+
+    @Test
+    fun `SourceHttp sends site origin Referer for cdn geasscomics images`() {
+        var referer = ""
+        val client = okhttp3.OkHttpClient.Builder()
+            .addInterceptor(com.example.source.SourceHttp.imageHeaders)
+            .addInterceptor { chain ->
+                referer = chain.request().header("Referer").orEmpty()
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(ByteArray(0).toResponseBody())
+                    .build()
+            }
+            .build()
+        client.newCall(okhttp3.Request.Builder().url("https://cdn.geasscomics.xyz/pages/abc/001.jpg").build()).execute().close()
+        assertEquals("https://geasscomics.xyz/", referer)
     }
 }

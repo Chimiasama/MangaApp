@@ -61,4 +61,18 @@ class ChapterLanguageTest {
         val chapters = source(chapter("pt", "pt"), chapter("br", "pt-br")).getChapters("test", "PT_BR")
         assertEquals(listOf("br"), chapters.map { it.id })
     }
+    @Test fun `Brazilian Portuguese catalog and search only request pt-br`() = runBlocking {
+        val catalogRequests = mutableListOf<List<String>>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            catalogRequests += chain.request().url.queryParameterValues("availableTranslatedLanguage[]").filterNotNull()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("fixture")
+                .body("""{"data":[],"total":0}""".toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val api = Retrofit.Builder().baseUrl("https://api.mangadex.org/").client(client)
+            .addConverterFactory(MoshiConverterFactory.create(RetrofitClient.moshi)).build().create(MangaDexApiService::class.java)
+        val src = MangaDexSource(api)
+        src.getPopularManga("pt-br")
+        src.searchManga("Dragon Ball", "pt-br")
+        assertEquals(listOf(listOf("pt-br"), listOf("pt-br")), catalogRequests)
+    }
 }

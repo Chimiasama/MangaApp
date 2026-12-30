@@ -69,4 +69,40 @@ class HomeQuickFiltersScreenTest {
         compose.onNodeWithTag("home_clear_filters").performClick()
         compose.runOnIdle { assertEquals(HomeQuickFilters("mangadex", "pt-br"), state.quickFilters) }
     }
+
+    @Test fun `incompatible source and language shows actionable switch button`() {
+        val enSource = object : MangaSource {
+            override val id = "atsumaru"
+            override val name = "Atsumaru"
+            override val baseUrl = "https://example.test"
+            override val isNsfw = false
+            override val lang = "en"
+            override val supportedLanguages = setOf("en")
+            override suspend fun getPopularManga() = emptyList<MangaModel>()
+            override suspend fun searchManga(query: String) = emptyList<MangaModel>()
+            override suspend fun getMangaDetails(mangaUrl: String): MangaModel = error("Unused")
+            override suspend fun getChapters(mangaUrl: String) = emptyList<ChapterModel>()
+            override suspend fun getPages(chapterUrl: String) = emptyList<String>()
+        }
+        var state by mutableStateOf(HomeUiState(isLoading = false, quickFilters = HomeQuickFilters("atsumaru", "pt-br")))
+        compose.setContent {
+            MangaReaderTheme {
+                androidx.compose.material3.Surface(
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
+                ) {
+                    HomeScreen(
+                        state, emptySet(), availableSources = listOf(enSource),
+                        onMangaClick = {}, onFavoriteToggle = {}, onMore = {}, onRefresh = {},
+                        onQuickFiltersChanged = { state = state.copy(quickFilters = it) }
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("A fonte Atsumaru não possui catálogo em Português. Idioma disponível: Inglês.").assertExists()
+        compose.onNodeWithTag("home_switch_supported_lang").performClick()
+        compose.runOnIdle {
+            assertEquals(HomeQuickFilters("atsumaru", "en"), state.quickFilters)
+        }
+    }
 }

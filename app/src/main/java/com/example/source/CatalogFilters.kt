@@ -86,9 +86,9 @@ object CatalogTaxonomy {
         CatalogFilterOption("origin:ja", "Mangá (origem japonesa)", FilterGroup.ORIGIN, setOf("ja", "Manga", "Japonesa")),
         CatalogFilterOption("origin:ko", "Manhwa (origem coreana)", FilterGroup.ORIGIN, setOf("ko", "Manhwa", "Coreana")),
         CatalogFilterOption("origin:zh", "Manhua (origem chinesa)", FilterGroup.ORIGIN, setOf("zh", "zh-hk", "Manhua", "Chinesa")),
-        CatalogFilterOption("status:ongoing", "Em andamento", FilterGroup.STATUS, setOf("ongoing", "Em andamento", "Em publicação", "En curso")),
-        CatalogFilterOption("status:completed", "Concluído", FilterGroup.STATUS, setOf("completed", "Concluído", "Completo", "Finalizado", "Finalizado")),
-        CatalogFilterOption("status:hiatus", "Pausado", FilterGroup.STATUS, setOf("hiatus", "Pausado", "Em pausa")),
+        CatalogFilterOption("status:ongoing", "Em andamento", FilterGroup.STATUS, setOf("ongoing", "Em andamento", "Em publicação", "Em lançamento", "En curso")),
+        CatalogFilterOption("status:completed", "Concluído", FilterGroup.STATUS, setOf("completed", "Concluído", "Completo", "Finalizado")),
+        CatalogFilterOption("status:hiatus", "Pausado", FilterGroup.STATUS, setOf("hiatus", "Pausado", "Em pausa", "Em hiato")),
         CatalogFilterOption("status:cancelled", "Cancelado", FilterGroup.STATUS, setOf("cancelled", "canceled", "Cancelado"))
     )
     val byId = options.associateBy { it.id }

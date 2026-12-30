@@ -17,6 +17,7 @@ class AtsumaruSource(
     override val id: String = "atsumaru"
     override val name: String = "Atsumaru"
     override val baseUrl: String = "https://atsu.moe"
+    private val cdnBaseUrl: String = "https://cdn.atsu.moe"
     override val isNsfw: Boolean = false
     override val lang: String = "en"
     override val supportedLanguages: Set<String> = setOf("en")
@@ -28,10 +29,12 @@ class AtsumaruSource(
         val raw = path?.trim().orEmpty()
         if (raw.isEmpty()) return ""
         return when {
+            raw.startsWith("https://atsu.moe/static/") -> "$cdnBaseUrl${raw.removePrefix(baseUrl)}"
+            raw.startsWith("http://atsu.moe/static/") -> "$cdnBaseUrl${raw.removePrefix("http://atsu.moe")}"
             raw.startsWith("https://") || raw.startsWith("http://") -> raw
-            raw.startsWith("/static/") -> "$baseUrl$raw"
-            raw.startsWith("/") -> "$baseUrl/static$raw"
-            else -> "$baseUrl/static/$raw"
+            raw.startsWith("/static/") -> "$cdnBaseUrl$raw"
+            raw.startsWith("/") -> "$cdnBaseUrl/static$raw"
+            else -> "$cdnBaseUrl/static/$raw"
         }
     }
 

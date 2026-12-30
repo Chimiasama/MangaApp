@@ -45,15 +45,12 @@ class MangaDexSource(
 
     override suspend fun getPopularManga(language: String): List<MangaModel> = getPopularMangaPage(language, limit = 50, offset = 0)
 
+    private fun catalogLanguages(language: String): List<String>? =
+        if (language.isBlank() || language.equals("all", ignoreCase = true)) null
+        else ChapterLanguage.requested(language)?.toList()
+
     override suspend fun getPopularMangaPage(language: String, limit: Int, offset: Int): List<MangaModel> = withContext(Dispatchers.IO) {
-        val targetLanguages = when (language) {
-            "pt-br" -> listOf("pt-br", "pt")
-            "en" -> listOf("en")
-            "es" -> listOf("es-la", "es")
-            "it" -> listOf("it")
-            "all", "" -> null
-            else -> listOf(language)
-        }
+        val targetLanguages = catalogLanguages(language)
 
         val response = mangaDexCatalogRequest {
             apiService.getMangaList(
@@ -93,7 +90,7 @@ class MangaDexSource(
         val included = if (pushIncludes) wanted else emptyList()
         fun groupValues(group: FilterGroup) = included.filter { it.group == group }.map { it.id.substringAfter(':') }.takeIf { it.isNotEmpty() }
         val years: List<Int?> = if (bounds.size == 2 && bounds[0] <= bounds[1]) (bounds[0]..bounds[1]).toList() else listOf(null)
-        val languages = when (language) { "all" -> null; "pt-br" -> listOf("pt-br", "pt"); "es" -> listOf("es", "es-la"); else -> listOf(language) }
+        val languages = catalogLanguages(language)
         val ratingValues = listOf("safe", "suggestive")
         suspend fun page(year: Int?, pageOffset: Int = 0, chronological: Boolean = false) = catalogApi.getFilteredCatalog(
             limit = limit.coerceIn(1, 100),
@@ -129,12 +126,7 @@ class MangaDexSource(
     private val feedTotalCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     private suspend fun filterCompletedStubs(items: List<MangaModel>, language: String): List<MangaModel> {
-        val languages = when (language) {
-            "pt-br" -> listOf("pt-br", "pt")
-            "es" -> listOf("es-la", "es")
-            "all", "" -> null
-            else -> listOf(language)
-        }
+        val languages = catalogLanguages(language)
         val toCheck = items.take(30)
         val excludedUrls = mutableSetOf<String>()
         for (chunk in toCheck.chunked(5)) {
@@ -168,12 +160,7 @@ class MangaDexSource(
         if (bounds[0] <= 1900 && bounds[1] <= 1950) {
             return@withContext getFilteredCatalog(query, language, yearRange, CatalogFilters())
         }
-        val languages = when (language) {
-            "pt-br" -> listOf("pt-br", "pt")
-            "es" -> listOf("es-la", "es")
-            "all" -> null
-            else -> listOf(language)
-        }
+        val languages = catalogLanguages(language)
         val results = mutableListOf<MangaModel>()
         try {
             for (year in bounds[0]..bounds[1]) {
@@ -208,14 +195,7 @@ class MangaDexSource(
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@withContext emptyList()
 
-        val targetLanguages = when (language) {
-            "pt-br" -> listOf("pt-br", "pt")
-            "en" -> listOf("en")
-            "es" -> listOf("es-la", "es")
-            "it" -> listOf("it")
-            "all", "" -> null
-            else -> listOf(language)
-        }
+        val targetLanguages = catalogLanguages(language)
 
         var lastFailure: Exception? = null
 

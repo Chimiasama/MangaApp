@@ -28,7 +28,13 @@ object SourceHttp {
             val host = original.url.host.lowercase()
             // Avoid sending synthetic Referer to official API hosts that don't expect it.
             if (!host.startsWith("api.")) {
-                builder.header("Referer", "https://${original.url.host}/")
+                val refererHost = when {
+                    host.endsWith(".geasscomics.xyz") -> "geasscomics.xyz"
+                    host.endsWith(".atsu.moe") -> "atsu.moe"
+                    host.endsWith(".mangaflix.net") -> "mangaflix.net"
+                    else -> original.url.host
+                }
+                builder.header("Referer", "https://$refererHost/")
             }
         }
         chain.proceed(builder.build())

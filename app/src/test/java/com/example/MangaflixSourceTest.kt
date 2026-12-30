@@ -208,4 +208,43 @@ class MangaflixSourceTest {
             assertTrue(e.message?.contains("WAF") == true || e.message?.contains("verificação") == true)
         }
     }
+
+    @Test
+    fun `searchManga excludes novels and getChapters skips missing chapters`() = runBlocking {
+        val searchJson = """
+            {"data":{"works":[
+              {"_id":"m1","name":"Solo Leveling","poster":{"default_url":"https://static.mangaflix.net/a.jpg"}},
+              {"_id":"n1","name":"Solo Leveling (Novel)","poster":{"default_url":"https://static.mangaflix.net/b.jpg"}}
+            ]}}
+        """.trimIndent()
+        val detailJson = """
+            {"data":{"_id":"m1","name":"Solo Leveling","chapters":[
+              {"_id":"c_missing","number":"3","pages_integrity_status":"missing","number_of_pages":28,"number_of_complete_pages":0},
+              {"_id":"c_zero","number":"2","number_of_pages":10,"number_of_complete_pages":0},
+              {"_id":"c_ok","number":"1","pages_integrity_status":"full","number_of_pages":15,"number_of_complete_pages":15}
+            ]}}
+        """.trimIndent()
+        val source = MangaflixSource(fetch = { url -> if (url.contains("/search/")) searchJson else detailJson })
+        val works = source.searchManga("Solo", "pt-br")
+        assertEquals(listOf("Solo Leveling"), works.map { it.title })
+        val chapters = source.getChapters("https://mangaflix.net/br/manga/m1", "pt-br")
+        assertEquals(listOf("mangaflix_c_ok"), chapters.map { it.id })
+    }
+
+    @Test
+    fun `getPopularManga skips featured badge and rank numbers in live browse markup`() = runBlocking {
+        val liveHtml = """
+            <a href="/br/manga/683f124e18d40db47ed58975">
+              <span class="text-xs font-bold uppercase">Em destaque</span>
+              <h2 class="mt-2 line-clamp-3 font-bold">Invocador de Demônios do Abismo</h2>
+            </a>
+            <a href="/br/manga/6513a5c4d0e2acdd1e1ab741">
+              <span aria-hidden="true" class="font-bold tabular-nums">1</span>
+              <span class="mt-2.5 line-clamp-2 font-bold">Martial Peak</span>
+            </a>
+        """.trimIndent()
+        val source = MangaflixSource(fetch = { liveHtml })
+        val items = source.getPopularManga("pt-br")
+        assertEquals(listOf("Invocador de Demônios do Abismo", "Martial Peak"), items.map { it.title })
+    }
 }
