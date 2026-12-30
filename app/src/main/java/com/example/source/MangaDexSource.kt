@@ -236,24 +236,6 @@ class MangaDexSource(
             emptyList()
         }
 
-        // 2. If empty (and the first request succeeded with a language filter), fall back to global title search
-        if (dtos.isEmpty() && lastFailure == null && targetLanguages != null) {
-            dtos = try {
-                val responseGlobal = apiService.getMangaList(
-                    title = trimmed,
-                    limit = 25,
-                    includes = listOf("cover_art", "author")
-                )
-                lastFailure = null
-                responseGlobal.data.orEmpty()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (e: Exception) {
-                lastFailure = e
-                emptyList()
-            }
-        }
-
         if (dtos.isNotEmpty()) {
             return@withContext dtos.map { it.toMangaModel(baseUrl, id) }
         }
