@@ -44,7 +44,7 @@ enum class AppIconOption(
         dateLabel = "31/12–01/01",
         dates = listOf(12 to 31, 1 to 1),
         greetingTitle = "Feliz Ano Novo!",
-        greetingMessage = "Que o novo ano traga saúde, paz, realizações e muitos momentos especiais lado a lado! 🥂✨",
+        greetingMessage = "Que o novo ano traga saúde, paz, realizações e muitos momentos especiais para Rafael e Patricia! 🥂✨",
         previewRes = R.drawable.img_icon_new_year
     ),
     CARNIVAL(
@@ -54,7 +54,7 @@ enum class AppIconOption(
         dateLabel = "Data móvel",
         dates = emptyList(),
         greetingTitle = "Bom Carnaval!",
-        greetingMessage = "Que não falte alegria, risadas e tempo gostoso para descansar (ou curtir) juntos! 🎭🎉",
+        greetingMessage = "Que não falte alegria, risadas e tempo gostoso para Rafael e Patricia curtirem ou descansarem juntos! 🎭🎉",
         previewRes = R.drawable.img_icon_carnival
     ),
     RPG_DAY(
@@ -64,7 +64,7 @@ enum class AppIconOption(
         dateLabel = "24/02 · 27/07",
         dates = listOf(2 to 24, 7 to 27),
         greetingTitle = "Feliz Dia do RPG!",
-        greetingMessage = "Que os dados só rolem 20 natural nas suas campanhas e aventuras! 🎲⚔️",
+        greetingMessage = "Que os dados só rolem 20 natural nas campanhas e aventuras de vocês! 🎲⚔️",
         previewRes = R.drawable.img_icon_rpg_day
     ),
     GM_DAY(
@@ -73,7 +73,7 @@ enum class AppIconOption(
         label = "Dia do Mestre",
         dateLabel = "04/03",
         dates = listOf(3 to 4),
-        greetingTitle = "Feliz Dia do Mestre!",
+        greetingTitle = "Feliz Dia do Mestre, Rafael!",
         greetingMessage = "Homenagem aos grandes mestres de RPG e ao legado de Gary Gygax. Ótimas sessões e boas histórias! 🐉🎲",
         previewRes = R.drawable.img_icon_gm_day
     ),
@@ -83,8 +83,8 @@ enum class AppIconOption(
         label = "Dia da Mulher",
         dateLabel = "08/03",
         dates = listOf(3 to 8),
-        greetingTitle = "Feliz Dia da Mulher!",
-        greetingMessage = "Um dia especial para celebrar a força, a luz e o sorriso da mulher incrível ao seu lado! 💐✨",
+        greetingTitle = "Feliz Dia da Mulher, Patricia!",
+        greetingMessage = "Um dia especial para celebrar a força, a luz e o sorriso incrível da Patricia! 💐✨",
         previewRes = R.drawable.img_icon_womens_day
     ),
     EASTER(
@@ -94,7 +94,7 @@ enum class AppIconOption(
         dateLabel = "Data móvel",
         dates = emptyList(),
         greetingTitle = "Feliz Páscoa!",
-        greetingMessage = "Que este domingo seja doce, tranquilo e cheio de carinho (e muito chocolate)! 🐰🍫",
+        greetingMessage = "Que este domingo seja doce, tranquilo e cheio de carinho (e muito chocolate) para Rafael e Patricia! 🐰🍫",
         previewRes = R.drawable.img_icon_easter
     ),
     BOOK_DAY(
@@ -104,7 +104,7 @@ enum class AppIconOption(
         dateLabel = "23/04",
         dates = listOf(4 to 23),
         greetingTitle = "Feliz Dia do Livro!",
-        greetingMessage = "Que nunca faltem boas histórias, mangás marcantes e tempo gostoso para ler! 📚✨",
+        greetingMessage = "Que nunca faltem boas histórias, mangás marcantes e tempo gostoso para ler juntos! 📚✨",
         previewRes = R.drawable.img_icon_book_day
     ),
     STAR_WARS(
@@ -113,8 +113,8 @@ enum class AppIconOption(
         label = "Star Wars Day",
         dateLabel = "04/05",
         dates = listOf(5 to 4),
-        greetingTitle = "Que a Força esteja com você!",
-        greetingMessage = "May the 4th be with you, Rafael! Um dia épico digno de uma galáxia muito, muito distante! ⚔️🌌",
+        greetingTitle = "Que a Força esteja com vocês!",
+        greetingMessage = "May the 4th be with you, Rafael e Patricia! Um dia épico digno de uma galáxia muito, muito distante! ⚔️🌌",
         previewRes = R.drawable.img_icon_star_wars
     ),
     NERD_DAY(
@@ -124,7 +124,7 @@ enum class AppIconOption(
         dateLabel = "25/05",
         dates = listOf(5 to 25),
         greetingTitle = "Feliz Dia do Orgulho Nerd!",
-        greetingMessage = "Não entre em pânico — e não esqueça a sua toalha! Bom proveito com mangás, jogos e café. 🚀🎮",
+        greetingMessage = "Não entrem em pânico — e não esqueçam a toalha! Bom proveito com mangás, jogos e café, Rafael e Patricia! 🚀🎮",
         previewRes = R.drawable.img_icon_nerd_day
     ),
     FIRST_CHAT(
@@ -134,7 +134,7 @@ enum class AppIconOption(
         dateLabel = "10/06",
         dates = listOf(6 to 10),
         greetingTitle = "Dia do primeiro papo!",
-        greetingMessage = "Tudo começou com uma conversa simples pelo celular e virou a melhor história de vocês dois. 💕",
+        greetingMessage = "Tudo começou com uma conversa simples pelo celular e virou a melhor história de Rafael e Patricia. 💕",
         previewRes = R.drawable.img_icon_first_chat
     ),
     VALENTINES(
@@ -143,7 +143,7 @@ enum class AppIconOption(
         label = "Dia dos Namorados",
         dateLabel = "12/06",
         dates = listOf(6 to 12),
-        greetingTitle = "Feliz Dia dos Namorados!",
+        greetingTitle = "Feliz Dia dos Namorados, Rafael e Patricia!",
         greetingMessage = "Que o carinho, o riso e a parceria de vocês continuem crescendo a cada capítulo juntos. ❤️",
         previewRes = R.drawable.img_icon_valentines
     ),
@@ -153,7 +153,7 @@ enum class AppIconOption(
         label = "Casamento",
         dateLabel = "19/06",
         dates = listOf(6 to 19),
-        greetingTitle = "Feliz aniversário de casamento!",
+        greetingTitle = "Feliz aniversário de casamento, Rafael e Patricia!",
         greetingMessage = "Celebrando mais um ano de amor, companheirismo e cumplicidade de vocês dois! 💍✨",
         previewRes = R.drawable.img_icon_wedding
     ),
@@ -164,7 +164,7 @@ enum class AppIconOption(
         dateLabel = "21/06",
         dates = listOf(6 to 21),
         greetingTitle = "Chegou o inverno!",
-        greetingMessage = "Combinação perfeita: cobertor quentinho, bebida quente e maratona de mangá! ☕❄️",
+        greetingMessage = "Combinação perfeita para Rafael e Patricia: cobertor quentinho, bebida quente e maratona de mangá! ☕❄️",
         previewRes = R.drawable.img_icon_winter
     ),
     FESTA_JUNINA(
@@ -174,7 +174,7 @@ enum class AppIconOption(
         dateLabel = "24/06",
         dates = listOf(6 to 24),
         greetingTitle = "Viva São João!",
-        greetingMessage = "Olha a fogueira! Que não falte quentão, paçoca e boa companhia nesta Festa Junina! 🔥🎉",
+        greetingMessage = "Olha a fogueira! Que não falte quentão, paçoca e boa companhia para Rafael e Patricia! 🔥🎉",
         previewRes = R.drawable.img_icon_festa_junina
     ),
     WIFE_BIRTHDAY(
@@ -183,8 +183,8 @@ enum class AppIconOption(
         label = "Aniversário dela",
         dateLabel = "05/07",
         dates = listOf(7 to 5),
-        greetingTitle = "Feliz aniversário para ela!",
-        greetingMessage = "Hoje é dia de celebrar a vida e o sorriso da sua esposa. Muitas felicidades e momentos inesquecíveis! 🎂✨",
+        greetingTitle = "Feliz aniversário, Patricia!",
+        greetingMessage = "Hoje é dia de celebrar a vida e o sorriso da Patricia! Muitas felicidades e momentos inesquecíveis! 🎂✨",
         previewRes = R.drawable.img_icon_wife_birthday
     ),
     FRIENDS_DAY(
@@ -194,7 +194,7 @@ enum class AppIconOption(
         dateLabel = "20/07",
         dates = listOf(7 to 20),
         greetingTitle = "Feliz Dia do Amigo!",
-        greetingMessage = "Celebrando as melhores amizades — principalmente a parceria diária de vocês dois! ✌️💛",
+        greetingMessage = "Celebrando as melhores amizades — principalmente a parceria diária de Rafael e Patricia! ✌️💛",
         previewRes = R.drawable.img_icon_friends_day
     ),
     HUSBAND_BIRTHDAY(
@@ -214,7 +214,7 @@ enum class AppIconOption(
         dateLabel = "31/10",
         dates = listOf(10 to 31),
         greetingTitle = "Doces ou travessuras?",
-        greetingMessage = "Noite perfeita para uns mangás de mistério (ou só uns doces mesmo)! Feliz Halloween! 🎃🦇",
+        greetingMessage = "Noite perfeita para uns mangás de mistério (ou só uns doces mesmo), Rafael e Patricia! Feliz Halloween! 🎃🦇",
         previewRes = R.drawable.img_icon_halloween
     ),
     CHRISTMAS(
@@ -223,7 +223,7 @@ enum class AppIconOption(
         label = "Natal",
         dateLabel = "24/12–25/12",
         dates = listOf(12 to 24, 12 to 25),
-        greetingTitle = "Feliz Natal!",
+        greetingTitle = "Feliz Natal, Rafael e Patricia!",
         greetingMessage = "Que o Natal de vocês seja quentinho, cheio de paz, gratidão e bons momentos em família! 🎄✨",
         previewRes = R.drawable.img_icon_christmas
     );
@@ -317,9 +317,9 @@ enum class AppIconOption(
 
             val tailoredMessage = when {
                 option == NEW_YEAR && month == 12 && day == 31 ->
-                    "Que a virada traga saúde, paz, boas risadas e muitos momentos lindos para vocês dois! 🥂✨"
+                    "Que a virada traga saúde, paz, boas risadas e muitos momentos lindos para Rafael e Patricia! 🥂✨"
                 option == RPG_DAY && month == 7 && day == 27 ->
-                    "Feliz Gygax Day! Celebrando o nascimento do criador do D&D — que seus dados só rolem 20 natural! 🎲⚔️"
+                    "Feliz Gygax Day, Rafael! Celebrando o nascimento do criador do D&D — que seus dados só rolem 20 natural! 🎲⚔️"
                 else -> baseMessage
             }
             val badge = when {
@@ -342,6 +342,15 @@ enum class AppIconOption(
 }
 
 object AppIconManager {
+    /** Manifest namespace where activity-alias names are declared (distinct from applicationId). */
+    const val ALIAS_NAMESPACE = "com.example"
+
+    fun aliasClassName(option: AppIconOption): String =
+        "$ALIAS_NAMESPACE${option.aliasName}"
+
+    fun componentName(packageName: String, option: AppIconOption): ComponentName =
+        ComponentName(packageName, aliasClassName(option))
+
     /**
      * Switches the active launcher activity-alias to [target].
      * Enables the new alias before disabling the previous ones to prevent launcher hiccups.
@@ -350,7 +359,7 @@ object AppIconManager {
     fun applyIcon(context: Context, target: AppIconOption): Boolean {
         val pm = context.packageManager
         val pkg = context.packageName
-        val targetComponent = ComponentName(pkg, "$pkg${target.aliasName}")
+        val targetComponent = componentName(pkg, target)
 
         val currentTargetState = pm.getComponentEnabledSetting(targetComponent)
         val targetAlreadyActive = currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
@@ -358,7 +367,7 @@ object AppIconManager {
 
         val anyOtherActive = AppIconOption.entries.any { option ->
             if (option == target) return@any false
-            val state = pm.getComponentEnabledSetting(ComponentName(pkg, "$pkg${option.aliasName}"))
+            val state = pm.getComponentEnabledSetting(componentName(pkg, option))
             state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
                 (option == AppIconOption.DEFAULT && state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
         }
@@ -374,9 +383,8 @@ object AppIconManager {
 
         AppIconOption.entries.forEach { option ->
             if (option != target) {
-                val component = ComponentName(pkg, "$pkg${option.aliasName}")
                 pm.setComponentEnabledSetting(
-                    component,
+                    componentName(pkg, option),
                     PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                     PackageManager.DONT_KILL_APP
                 )
@@ -387,6 +395,8 @@ object AppIconManager {
 
     fun syncForMode(context: Context, mode: String?, calendar: Calendar = Calendar.getInstance()): Boolean {
         val target = AppIconOption.resolveForMode(mode, calendar)
-        return runCatching { applyIcon(context, target) }.getOrDefault(false)
+        return runCatching { applyIcon(context, target) }
+            .onFailure { android.util.Log.e("AppIconManager", "Falha ao sincronizar ícone ${target.id}", it) }
+            .getOrDefault(false)
     }
 }

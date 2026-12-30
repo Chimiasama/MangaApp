@@ -392,13 +392,19 @@ class SettingsViewModel(
         viewModelScope.launch {
             preferencesRepository.setAppIconMode(mode)
             val resolved = com.example.data.icons.AppIconOption.resolveForMode(mode)
-            val changed = runCatching { com.example.data.icons.AppIconManager.applyIcon(context.applicationContext, resolved) }.getOrDefault(false)
-            val text = if (mode == com.example.data.icons.APP_ICON_MODE_AUTO) {
-                "Modo automático ativado (hoje: ${resolved.label})."
-            } else if (changed) {
-                "Ícone '${resolved.label}' selecionado! Feche e reabra o app para ver na tela inicial."
-            } else {
-                "Ícone '${resolved.label}' já está ativo."
+            val text = try {
+                val changed = com.example.data.icons.AppIconManager.applyIcon(context.applicationContext, resolved)
+                when {
+                    mode == com.example.data.icons.APP_ICON_MODE_AUTO ->
+                        "Modo automático ativado (hoje: ${resolved.label})."
+                    changed ->
+                        "Ícone '${resolved.label}' ativado! Volte à tela inicial para ver a troca."
+                    else ->
+                        "Ícone '${resolved.label}' já está ativo."
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("AppIconManager", "Falha ao aplicar ícone ${resolved.id}", error)
+                "Não foi possível trocar o ícone agora: ${error.localizedMessage ?: "erro interno"}"
             }
             android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
         }

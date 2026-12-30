@@ -71,6 +71,14 @@ class AppIconManagerTest {
         val rafael = AppIconOption.greetingFor(AppIconOption.HUSBAND_BIRTHDAY, calendarOf(2026, 8, 27))!!
         assertTrue(rafael.title.contains("Rafael"))
 
+        val patricia = AppIconOption.greetingFor(AppIconOption.WIFE_BIRTHDAY, calendarOf(2026, 7, 5))!!
+        assertTrue(patricia.title.contains("Patricia"))
+        assertTrue(!patricia.title.contains("Patrícia"))
+        assertTrue(!patricia.message.contains("Patrícia"))
+
+        val womens = AppIconOption.greetingFor(AppIconOption.WOMENS_DAY, calendarOf(2026, 3, 8))!!
+        assertTrue(womens.title.contains("Patricia"))
+
         val gygax = AppIconOption.greetingFor(AppIconOption.RPG_DAY, calendarOf(2026, 7, 27))!!
         assertEquals("27/07", gygax.badge)
         assertTrue(gygax.message.contains("Gygax"))
@@ -78,8 +86,16 @@ class AppIconManagerTest {
         val nye = AppIconOption.greetingFor(AppIconOption.NEW_YEAR, calendarOf(2026, 12, 31))!!
         assertEquals("31/12", nye.badge)
         assertTrue(nye.message.contains("virada"))
+        assertTrue(nye.message.contains("Rafael") && nye.message.contains("Patricia"))
 
         val xmas = AppIconOption.greetingFor(AppIconOption.CHRISTMAS, calendarOf(2026, 12, 25))!!
         assertEquals("25/12", xmas.badge)
+    }
+
+    @Test
+    fun `aliasClassName uses manifest namespace distinct from applicationId`() {
+        val aliasClass = com.example.data.icons.AppIconManager.aliasClassName(AppIconOption.CHRISTMAS)
+        assertEquals("com.example.LauncherChristmas", aliasClass)
+        assertTrue(!aliasClass.startsWith("com.aistudio.mangareader.kmvpxz"))
     }
 }
