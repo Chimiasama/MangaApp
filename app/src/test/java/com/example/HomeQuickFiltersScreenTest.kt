@@ -61,11 +61,11 @@ class HomeQuickFiltersScreenTest {
             assertEquals(2, changes)
             assertEquals(HomeQuickFilters(sourceId = "mangadash", language = "en"), state.quickFilters)
         }
-        compose.onNodeWithTag("home_filters_summary")
-            .assertTextContains("Fonte: MangaDash · Idioma: Inglês")
+        compose.onNodeWithTag("home_source_dropdown").assertTextContains("Fonte: MangaDash")
+        compose.onNodeWithTag("home_lang_dropdown").assertTextContains("Idioma: Inglês")
+        compose.onNodeWithTag("home_filters_summary").assertDoesNotExist()
         compose.onNodeWithTag("home_clear_filters").performClick()
         compose.runOnIdle { assertEquals(HomeQuickFilters(), state.quickFilters) }
-        compose.onNodeWithTag("home_filters_summary").assertDoesNotExist()
     }
 
     @Test fun `empty combination can relax language while preserving source and genre`() {

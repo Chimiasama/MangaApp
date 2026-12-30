@@ -272,23 +272,6 @@ fun HomeScreen(
                 }
             }
         }
-        if (hasActiveFilter) {
-            val source = (quickSources.firstOrNull { it.first == filters.sourceId }?.second ?: filters.sourceId).removeSuffix(" (API Oficial)")
-            val language = quickLanguages.firstOrNull { it.first == filters.language }?.second ?: filters.language
-            val genreLabel = when {
-                activeIncluded.isEmpty() && activeExcluded.isEmpty() -> "Todos"
-                activeExcluded.isEmpty() -> activeIncluded.joinToString(", ") { it.label }
-                else -> buildList {
-                    if (activeIncluded.isNotEmpty()) add("+ " + activeIncluded.joinToString(", ") { it.label })
-                    add("− " + activeExcluded.joinToString(", ") { it.label })
-                }.joinToString(" · ")
-            }
-            Text("Fonte: $source · Idioma: $language",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag("home_filters_summary"),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-
         PullToRefreshBox(isRefreshing = state.isLoading, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
             val hiddenUrls = remember(markedReadUrls, notInterestedUrls) { markedReadUrls + notInterestedUrls }
             val visibleSections = state.sections.mapNotNull { section ->

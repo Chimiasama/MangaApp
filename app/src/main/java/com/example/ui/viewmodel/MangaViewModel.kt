@@ -254,7 +254,7 @@ class MangaViewModel(
         val hidden = hiddenUrls()
         val sections = homeConfigurations.filter { it.active }.sortedBy { it.position }.mapNotNull { section ->
             if (section.type == HomeSectionType.CONTINUE_READING)
-                if (filters.isActive) null else GenreCarouselSection(
+                GenreCarouselSection(
                     section.id,
                     section.title,
                     "all",
