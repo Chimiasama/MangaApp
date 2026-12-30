@@ -624,7 +624,8 @@ fun MangaApp(
                     onBatterySaverDimPercentChanged = { percent -> settingsViewModel.setBatterySaverDimPercent(percent) },
                     onNsfwToggled = { enabled -> settingsViewModel.setNsfwEnabled(enabled) },
                     onChooseExportFolder = { pickExportFolderLauncher.launch(null) },
-                    onClearExportFolder = { settingsViewModel.setExportFolderUri(context, null) }
+                    onClearExportFolder = { settingsViewModel.setExportFolderUri(context, null) },
+                    onAppIconModeSelected = { mode -> settingsViewModel.setAppIconMode(context, mode) }
                 )
             }
 

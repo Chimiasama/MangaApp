@@ -103,6 +103,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        lifecycleScope.launch {
+            val mode = preferencesRepository.appIconMode.first()
+            com.example.data.icons.AppIconManager.syncForMode(applicationContext, mode)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -114,6 +122,26 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+            var pendingGreeting by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<com.example.data.icons.SpecialDayGreeting?>(null)
+            }
+            var pendingGreetingDateKey by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<String?>(null)
+            }
+
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                val now = java.util.Calendar.getInstance()
+                val todayOption = com.example.data.icons.AppIconOption.resolveForMode(
+                    com.example.data.icons.APP_ICON_MODE_AUTO,
+                    now
+                )
+                val todayKey = com.example.data.icons.AppIconOption.dateKey(now)
+                val lastShown = preferencesRepository.lastSpecialGreetingDate.first()
+                if (todayOption.isSpecialDay && lastShown != todayKey) {
+                    pendingGreeting = com.example.data.icons.AppIconOption.greetingFor(todayOption, now)
+                    pendingGreetingDateKey = todayKey
+                }
+            }
 
             MangaReaderTheme(themeMode = settingsUiState.themeMode) {
                 MangaApp(
@@ -122,6 +150,21 @@ class MainActivity : ComponentActivity() {
                     openFavoritesRequest = openFavoritesRequest,
                     openDownloadsRequest = openDownloadsRequest
                 )
+                pendingGreeting?.let { greeting ->
+                    com.example.ui.components.SpecialDayGreetingDialog(
+                        greeting = greeting,
+                        onDismiss = {
+                            val key = pendingGreetingDateKey
+                            pendingGreeting = null
+                            pendingGreetingDateKey = null
+                            if (key != null) {
+                                lifecycleScope.launch {
+                                    preferencesRepository.setLastSpecialGreetingDate(key)
+                                }
+                            }
+                        }
+                    )
+                }
             }
         }
     }

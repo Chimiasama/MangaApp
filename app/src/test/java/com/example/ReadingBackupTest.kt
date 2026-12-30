@@ -42,7 +42,16 @@ class ReadingBackupTest {
         val backup = fileBackup(book)
         val document = File(context.cacheDir, "backup-${UUID.randomUUID()}.json")
         try {
+            val markedReadBook = manga("https://api.mangadex.org/manga/read-${UUID.randomUUID()}").copy(
+                title = "Já Lido", isFavorite = false, isMarkedRead = true, markedReadAt = 555L,
+                year = 2015, originalLanguage = "ja", status = "Completed"
+            )
+            val notInterestedBook = manga("https://api.mangadex.org/manga/skip-${UUID.randomUUID()}").copy(
+                title = "Sem Interesse", isFavorite = false, isNotInterested = true, notInterestedAt = 777L
+            )
             old.mangaDao().insertManga(book)
+            old.mangaDao().insertManga(markedReadBook)
+            old.mangaDao().insertManga(notInterestedBook)
             old.mangaDao().insertManga(manga("search-only").copy(isFavorite = false))
             old.chapterDao().insertChapters(backup.chapters)
             old.progressDao().saveProgress(backup.progress.single())
@@ -61,20 +70,36 @@ class ReadingBackupTest {
             prefs.setExportTreeUri("content://old-device/no-longer-authorized")
             prefs.setConnectionDiagnosticsEnabled(true)
             val manager = ReadingBackupManager(old, prefs)
-            manager.save(context, Uri.fromFile(document))
+            val savedSummary = manager.save(context, Uri.fromFile(document))
+            assertEquals(1, savedSummary.favorites)
+            assertEquals(1, savedSummary.markedRead)
+            assertEquals(1, savedSummary.notInterested)
             val bytes = document.readBytes()
             val json = bytes.toString(Charsets.UTF_8)
             assertFalse(json.contains("old-device"))
             assertFalse(json.contains("export_tree_uri"))
             assertFalse(json.contains("connection_diagnostics"))
             assertFalse(json.contains("search-only"))
+            assertTrue(json.contains("isMarkedRead"))
+            assertTrue(json.contains("isNotInterested"))
             val parsed = manager.read(context, Uri.fromFile(document))
             val savedPreferences = prefs.exportPortablePreferences()
             prefs.rollbackPortablePreferences(emptyList(), savedPreferences.map { it.key }.toSet())
             prefs.setExportTreeUri(null)
             prefs.setConnectionDiagnosticsEnabled(false)
+            // Seed a sparse cached copy of markedReadBook to verify metadata + status merge.
+            fresh.mangaDao().insertManga(markedReadBook.copy(isMarkedRead = false, markedReadAt = 0L, year = null, originalLanguage = "", status = "Unknown"))
             ReadingBackupManager(fresh, UserPreferencesRepository(context)).restore(parsed)
             assertEquals(listOf(book.url), fresh.mangaDao().getAllFavoritesSync().map { it.url })
+            val restoredRead = fresh.mangaDao().getMangaByUrlSync(markedReadBook.url)!!
+            assertTrue(restoredRead.isMarkedRead)
+            assertEquals(555L, restoredRead.markedReadAt)
+            assertEquals(2015, restoredRead.year)
+            assertEquals("ja", restoredRead.originalLanguage)
+            assertEquals("Completed", restoredRead.status)
+            val restoredSkip = fresh.mangaDao().getMangaByUrlSync(notInterestedBook.url)!!
+            assertTrue(restoredSkip.isNotInterested)
+            assertEquals(777L, restoredSkip.notInterestedAt)
             assertEquals(8, fresh.progressDao().getProgressForMangaSync(book.url)!!.lastPageRead)
             assertEquals(37, fresh.progressDao().getProgressForMangaSync(book.url)!!.scrollOffset)
             assertEquals("older", fresh.progressDao().getAllReadChaptersSync().single().chapterId)

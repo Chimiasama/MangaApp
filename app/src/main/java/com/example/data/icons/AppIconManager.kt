@@ -1,0 +1,392 @@
+package com.example.data.icons
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.annotation.DrawableRes
+import com.example.R
+import java.util.Calendar
+import java.util.Locale
+
+const val APP_ICON_MODE_AUTO = "auto"
+
+data class SpecialDayGreeting(
+    val option: AppIconOption,
+    val title: String,
+    val message: String,
+    val badge: String
+)
+
+enum class AppIconOption(
+    val id: String,
+    val aliasName: String,
+    val label: String,
+    val dateLabel: String,
+    val dates: List<Pair<Int, Int>>,
+    val greetingTitle: String?,
+    val greetingMessage: String?,
+    @param:DrawableRes val previewRes: Int
+) {
+    DEFAULT(
+        id = "default",
+        aliasName = ".LauncherDefault",
+        label = "Padrão",
+        dateLabel = "Outros dias",
+        dates = emptyList(),
+        greetingTitle = null,
+        greetingMessage = null,
+        previewRes = R.drawable.ic_manga_reader_icon
+    ),
+    NEW_YEAR(
+        id = "new_year",
+        aliasName = ".LauncherNewYear",
+        label = "Ano Novo",
+        dateLabel = "31/12–01/01",
+        dates = listOf(12 to 31, 1 to 1),
+        greetingTitle = "Feliz Ano Novo!",
+        greetingMessage = "Que o novo ano traga saúde, paz, realizações e muitos momentos especiais lado a lado! 🥂✨",
+        previewRes = R.drawable.img_icon_new_year
+    ),
+    CARNIVAL(
+        id = "carnival",
+        aliasName = ".LauncherCarnival",
+        label = "Carnaval",
+        dateLabel = "Data móvel",
+        dates = emptyList(),
+        greetingTitle = "Bom Carnaval!",
+        greetingMessage = "Que não falte alegria, risadas e tempo gostoso para descansar (ou curtir) juntos! 🎭🎉",
+        previewRes = R.drawable.img_icon_carnival
+    ),
+    RPG_DAY(
+        id = "rpg_day",
+        aliasName = ".LauncherRpgDay",
+        label = "Dia do RPG",
+        dateLabel = "24/02 · 27/07",
+        dates = listOf(2 to 24, 7 to 27),
+        greetingTitle = "Feliz Dia do RPG!",
+        greetingMessage = "Que os dados só rolem 20 natural nas suas campanhas e aventuras! 🎲⚔️",
+        previewRes = R.drawable.img_icon_rpg_day
+    ),
+    GM_DAY(
+        id = "gm_day",
+        aliasName = ".LauncherGmDay",
+        label = "Dia do Mestre",
+        dateLabel = "04/03",
+        dates = listOf(3 to 4),
+        greetingTitle = "Feliz Dia do Mestre!",
+        greetingMessage = "Homenagem aos grandes mestres de RPG e ao legado de Gary Gygax. Ótimas sessões e boas histórias! 🐉🎲",
+        previewRes = R.drawable.img_icon_gm_day
+    ),
+    WOMENS_DAY(
+        id = "womens_day",
+        aliasName = ".LauncherWomensDay",
+        label = "Dia da Mulher",
+        dateLabel = "08/03",
+        dates = listOf(3 to 8),
+        greetingTitle = "Feliz Dia da Mulher!",
+        greetingMessage = "Um dia especial para celebrar a força, a luz e o sorriso da mulher incrível ao seu lado! 💐✨",
+        previewRes = R.drawable.img_icon_womens_day
+    ),
+    EASTER(
+        id = "easter",
+        aliasName = ".LauncherEaster",
+        label = "Páscoa",
+        dateLabel = "Data móvel",
+        dates = emptyList(),
+        greetingTitle = "Feliz Páscoa!",
+        greetingMessage = "Que este domingo seja doce, tranquilo e cheio de carinho (e muito chocolate)! 🐰🍫",
+        previewRes = R.drawable.img_icon_easter
+    ),
+    BOOK_DAY(
+        id = "book_day",
+        aliasName = ".LauncherBookDay",
+        label = "Dia do Livro",
+        dateLabel = "23/04",
+        dates = listOf(4 to 23),
+        greetingTitle = "Feliz Dia do Livro!",
+        greetingMessage = "Que nunca faltem boas histórias, mangás marcantes e tempo gostoso para ler! 📚✨",
+        previewRes = R.drawable.img_icon_book_day
+    ),
+    STAR_WARS(
+        id = "star_wars",
+        aliasName = ".LauncherStarWars",
+        label = "Star Wars Day",
+        dateLabel = "04/05",
+        dates = listOf(5 to 4),
+        greetingTitle = "Que a Força esteja com você!",
+        greetingMessage = "May the 4th be with you, Rafael! Um dia épico digno de uma galáxia muito, muito distante! ⚔️🌌",
+        previewRes = R.drawable.img_icon_star_wars
+    ),
+    NERD_DAY(
+        id = "nerd_day",
+        aliasName = ".LauncherNerdDay",
+        label = "Orgulho Nerd",
+        dateLabel = "25/05",
+        dates = listOf(5 to 25),
+        greetingTitle = "Feliz Dia do Orgulho Nerd!",
+        greetingMessage = "Não entre em pânico — e não esqueça a sua toalha! Bom proveito com mangás, jogos e café. 🚀🎮",
+        previewRes = R.drawable.img_icon_nerd_day
+    ),
+    FIRST_CHAT(
+        id = "first_chat",
+        aliasName = ".LauncherFirstChat",
+        label = "Primeiro papo",
+        dateLabel = "10/06",
+        dates = listOf(6 to 10),
+        greetingTitle = "Dia do primeiro papo!",
+        greetingMessage = "Tudo começou com uma conversa simples pelo celular e virou a melhor história de vocês dois. 💕",
+        previewRes = R.drawable.img_icon_first_chat
+    ),
+    VALENTINES(
+        id = "valentines",
+        aliasName = ".LauncherValentines",
+        label = "Dia dos Namorados",
+        dateLabel = "12/06",
+        dates = listOf(6 to 12),
+        greetingTitle = "Feliz Dia dos Namorados!",
+        greetingMessage = "Que o carinho, o riso e a parceria de vocês continuem crescendo a cada capítulo juntos. ❤️",
+        previewRes = R.drawable.img_icon_valentines
+    ),
+    WEDDING(
+        id = "wedding",
+        aliasName = ".LauncherWedding",
+        label = "Casamento",
+        dateLabel = "19/06",
+        dates = listOf(6 to 19),
+        greetingTitle = "Feliz aniversário de casamento!",
+        greetingMessage = "Celebrando mais um ano de amor, companheirismo e cumplicidade de vocês dois! 💍✨",
+        previewRes = R.drawable.img_icon_wedding
+    ),
+    WINTER(
+        id = "winter",
+        aliasName = ".LauncherWinter",
+        label = "Início do Inverno",
+        dateLabel = "21/06",
+        dates = listOf(6 to 21),
+        greetingTitle = "Chegou o inverno!",
+        greetingMessage = "Combinação perfeita: cobertor quentinho, bebida quente e maratona de mangá! ☕❄️",
+        previewRes = R.drawable.img_icon_winter
+    ),
+    FESTA_JUNINA(
+        id = "festa_junina",
+        aliasName = ".LauncherFestaJunina",
+        label = "Festa Junina",
+        dateLabel = "24/06",
+        dates = listOf(6 to 24),
+        greetingTitle = "Viva São João!",
+        greetingMessage = "Olha a fogueira! Que não falte quentão, paçoca e boa companhia nesta Festa Junina! 🔥🎉",
+        previewRes = R.drawable.img_icon_festa_junina
+    ),
+    WIFE_BIRTHDAY(
+        id = "wife_birthday",
+        aliasName = ".LauncherWifeBirthday",
+        label = "Aniversário dela",
+        dateLabel = "05/07",
+        dates = listOf(7 to 5),
+        greetingTitle = "Feliz aniversário para ela!",
+        greetingMessage = "Hoje é dia de celebrar a vida e o sorriso da sua esposa. Muitas felicidades e momentos inesquecíveis! 🎂✨",
+        previewRes = R.drawable.img_icon_wife_birthday
+    ),
+    FRIENDS_DAY(
+        id = "friends_day",
+        aliasName = ".LauncherFriendsDay",
+        label = "Dia do Amigo",
+        dateLabel = "20/07",
+        dates = listOf(7 to 20),
+        greetingTitle = "Feliz Dia do Amigo!",
+        greetingMessage = "Celebrando as melhores amizades — principalmente a parceria diária de vocês dois! ✌️💛",
+        previewRes = R.drawable.img_icon_friends_day
+    ),
+    HUSBAND_BIRTHDAY(
+        id = "husband_birthday",
+        aliasName = ".LauncherHusbandBirthday",
+        label = "Seu aniversário",
+        dateLabel = "27/08",
+        dates = listOf(8 to 27),
+        greetingTitle = "Feliz aniversário, Rafael!",
+        greetingMessage = "Parabéns pelo seu dia! Que o novo ciclo venha cheio de saúde, alegria, conquistas e ótimas leituras! 🎂🎉",
+        previewRes = R.drawable.img_icon_husband_birthday
+    ),
+    HALLOWEEN(
+        id = "halloween",
+        aliasName = ".LauncherHalloween",
+        label = "Halloween",
+        dateLabel = "31/10",
+        dates = listOf(10 to 31),
+        greetingTitle = "Doces ou travessuras?",
+        greetingMessage = "Noite perfeita para uns mangás de mistério (ou só uns doces mesmo)! Feliz Halloween! 🎃🦇",
+        previewRes = R.drawable.img_icon_halloween
+    ),
+    CHRISTMAS(
+        id = "christmas",
+        aliasName = ".LauncherChristmas",
+        label = "Natal",
+        dateLabel = "24/12–25/12",
+        dates = listOf(12 to 24, 12 to 25),
+        greetingTitle = "Feliz Natal!",
+        greetingMessage = "Que o Natal de vocês seja quentinho, cheio de paz, gratidão e bons momentos em família! 🎄✨",
+        previewRes = R.drawable.img_icon_christmas
+    );
+
+    val isSpecialDay: Boolean get() = greetingTitle != null && greetingMessage != null
+
+    companion object {
+        val specialOptions: List<AppIconOption> = entries.filter { it != DEFAULT }
+
+        val validModes: Set<String> = buildSet {
+            add(APP_ICON_MODE_AUTO)
+            entries.forEach { add(it.id) }
+        }
+
+        fun fromId(id: String?): AppIconOption? = entries.firstOrNull { it.id == id }
+
+        /** Calculates Gregorian Easter Sunday (month 1..12, day 1..31) using Meeus/Jones/Butcher. */
+        fun easterSunday(year: Int): Pair<Int, Int> {
+            val a = year % 19
+            val b = year / 100
+            val c = year % 100
+            val d = b / 4
+            val e = b % 4
+            val f = (b + 8) / 25
+            val g = (b - f + 1) / 3
+            val h = (19 * a + b - d - g + 15) % 30
+            val i = c / 4
+            val k = c % 4
+            val l = (32 + 2 * e + 2 * i - h - k) % 7
+            val m = (a + 11 * h + 22 * l) / 451
+            val month = (h + l - 7 * m + 114) / 31
+            val day = ((h + l - 7 * m + 114) % 31) + 1
+            return month to day
+        }
+
+        private fun offsetFromEaster(year: Int, daysDelta: Int): Pair<Int, Int> {
+            val (easterMonth, easterDay) = easterSunday(year)
+            val cal = Calendar.getInstance().apply {
+                clear()
+                set(year, easterMonth - 1, easterDay)
+                add(Calendar.DAY_OF_MONTH, daysDelta)
+            }
+            return (cal.get(Calendar.MONTH) + 1) to cal.get(Calendar.DAY_OF_MONTH)
+        }
+
+        /** Returns the special icon matching the full [calendar] date, including movable holidays. */
+        fun forCalendar(calendar: Calendar): AppIconOption {
+            val year = calendar.get(Calendar.YEAR)
+            val month = calendar.get(Calendar.MONTH) + 1
+            val day = calendar.get(Calendar.DAY_OF_MONTH)
+            val today = month to day
+
+            // Fixed dates take precedence so personal milestones are never shadowed.
+            entries.firstOrNull { today in it.dates }?.let { return it }
+
+            // Movable holidays calculated dynamically for any year.
+            if (today == easterSunday(year)) return EASTER
+            val carnivalDays = (-50..-47).map { offsetFromEaster(year, it) }.toSet()
+            if (today in carnivalDays) return CARNIVAL
+
+            return DEFAULT
+        }
+
+        /** Returns the special icon matching a fixed [month] (1..12) and [day] (1..31), or [DEFAULT]. */
+        fun forDate(month: Int, day: Int): AppIconOption =
+            entries.firstOrNull { (month to day) in it.dates } ?: DEFAULT
+
+        /** Resolves which launcher icon should be active for the given [mode] and [calendar]. */
+        fun resolveForMode(mode: String?, calendar: Calendar = Calendar.getInstance()): AppIconOption {
+            if (mode.isNullOrBlank() || mode == APP_ICON_MODE_AUTO) {
+                return forCalendar(calendar)
+            }
+            return fromId(mode) ?: DEFAULT
+        }
+
+        /** Stable yyyy-MM-dd key used to show each special greeting only once per day. */
+        fun dateKey(calendar: Calendar = Calendar.getInstance()): String = String.format(
+            Locale.ROOT,
+            "%04d-%02d-%02d",
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH) + 1,
+            calendar.get(Calendar.DAY_OF_MONTH)
+        )
+
+        /** Builds the celebratory opening greeting for [option], tailoring copy for multi-day dates. */
+        fun greetingFor(option: AppIconOption, calendar: Calendar = Calendar.getInstance()): SpecialDayGreeting? {
+            val baseTitle = option.greetingTitle ?: return null
+            val baseMessage = option.greetingMessage ?: return null
+            val month = calendar.get(Calendar.MONTH) + 1
+            val day = calendar.get(Calendar.DAY_OF_MONTH)
+
+            val tailoredMessage = when {
+                option == NEW_YEAR && month == 12 && day == 31 ->
+                    "Que a virada traga saúde, paz, boas risadas e muitos momentos lindos para vocês dois! 🥂✨"
+                option == RPG_DAY && month == 7 && day == 27 ->
+                    "Feliz Gygax Day! Celebrando o nascimento do criador do D&D — que seus dados só rolem 20 natural! 🎲⚔️"
+                else -> baseMessage
+            }
+            val badge = when {
+                option == NEW_YEAR && ((month == 12 && day == 31) || (month == 1 && day == 1)) ->
+                    String.format(Locale.ROOT, "%02d/%02d", day, month)
+                option == CHRISTMAS && month == 12 && (day == 24 || day == 25) ->
+                    String.format(Locale.ROOT, "%02d/%02d", day, month)
+                option == RPG_DAY && ((month == 2 && day == 24) || (month == 7 && day == 27)) ->
+                    String.format(Locale.ROOT, "%02d/%02d", day, month)
+                else -> option.dateLabel
+            }
+            return SpecialDayGreeting(
+                option = option,
+                title = baseTitle,
+                message = tailoredMessage,
+                badge = badge
+            )
+        }
+    }
+}
+
+object AppIconManager {
+    /**
+     * Switches the active launcher activity-alias to [target].
+     * Enables the new alias before disabling the previous ones to prevent launcher hiccups.
+     * Returns true if a change was applied.
+     */
+    fun applyIcon(context: Context, target: AppIconOption): Boolean {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        val targetComponent = ComponentName(pkg, "$pkg${target.aliasName}")
+
+        val currentTargetState = pm.getComponentEnabledSetting(targetComponent)
+        val targetAlreadyActive = currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+            (target == AppIconOption.DEFAULT && currentTargetState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+
+        val anyOtherActive = AppIconOption.entries.any { option ->
+            if (option == target) return@any false
+            val state = pm.getComponentEnabledSetting(ComponentName(pkg, "$pkg${option.aliasName}"))
+            state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                (option == AppIconOption.DEFAULT && state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        }
+
+        if (targetAlreadyActive && !anyOtherActive) return false
+
+        // Enable target first so the launcher always sees an active MAIN/LAUNCHER component.
+        pm.setComponentEnabledSetting(
+            targetComponent,
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP
+        )
+
+        AppIconOption.entries.forEach { option ->
+            if (option != target) {
+                val component = ComponentName(pkg, "$pkg${option.aliasName}")
+                pm.setComponentEnabledSetting(
+                    component,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+            }
+        }
+        return true
+    }
+
+    fun syncForMode(context: Context, mode: String?, calendar: Calendar = Calendar.getInstance()): Boolean {
+        val target = AppIconOption.resolveForMode(mode, calendar)
+        return runCatching { applyIcon(context, target) }.getOrDefault(false)
+    }
+}

@@ -86,7 +86,10 @@ class ReadingBackupManager(
                             isNotInterested = current.isNotInterested || manga.isNotInterested,
                             notInterestedAt = maxOf(current.notInterestedAt, manga.notInterestedAt),
                             title = current.title.ifBlank { manga.title }, coverUrl = current.coverUrl.ifBlank { manga.coverUrl },
-                            description = current.description.ifBlank { manga.description }, genres = current.genres.ifBlank { manga.genres })
+                            description = current.description.ifBlank { manga.description }, genres = current.genres.ifBlank { manga.genres },
+                            year = current.year ?: manga.year,
+                            originalLanguage = current.originalLanguage.ifBlank { manga.originalLanguage },
+                            status = current.status.takeIf { it.isNotBlank() && it != "Unknown" } ?: manga.status)
                         database.mangaDao().insertManga(merged)
                     }
                     backup.chapters.forEach { chapter ->

@@ -23,9 +23,25 @@ data class ReadingBackup(
     val searchHistory: List<SearchHistoryEntity> = emptyList(),
     val preferences: List<PortablePreference> = emptyList()
 ) {
-    fun summary() = BackupSummary(createdAt, mangas.count { it.isFavorite }, progress.size, readChapters.size, bookmarks.count { !it.isAutoBookmark })
+    fun summary() = BackupSummary(
+        createdAt = createdAt,
+        favorites = mangas.count { it.isFavorite },
+        history = progress.size,
+        readChapters = readChapters.size,
+        bookmarks = bookmarks.count { !it.isAutoBookmark },
+        markedRead = mangas.count { it.isMarkedRead },
+        notInterested = mangas.count { it.isNotInterested }
+    )
 }
-data class BackupSummary(val createdAt: Long, val favorites: Int, val history: Int, val readChapters: Int, val bookmarks: Int)
+data class BackupSummary(
+    val createdAt: Long,
+    val favorites: Int,
+    val history: Int,
+    val readChapters: Int,
+    val bookmarks: Int,
+    val markedRead: Int = 0,
+    val notInterested: Int = 0
+)
 
 object ReadingBackupCodec {
     private val adapter = Moshi.Builder().add(KotlinJsonAdapterFactory()).build().adapter(ReadingBackup::class.java)

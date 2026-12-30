@@ -13,7 +13,7 @@ import org.json.JSONObject
 /** Explicit allowlist: never export URI permissions, debug flags or a source's browser session. */
 object PortablePreferences {
     private val strings = setOf("theme_mode", "reader_mode", "reader_orientation", "selected_language", "reader_background_color",
-        "home_sections_v1", "custom_rules_json", "reader_bar_size", "reader_slider_position")
+        "home_sections_v1", "custom_rules_json", "reader_bar_size", "reader_slider_position", "app_icon_mode")
     private val booleans = setOf("default_fullscreen_reader", "reader_invert_colors", "page_preload_enabled", "battery_saver_enabled",
         "auto_clean_cache_enabled", "auto_clean_downloads_enabled", "keep_favorites_downloads", "reader_stepped_zoom", "reader_extra_info")
     private val integers = setOf("reader_controls_timeout", "battery_saver_dim_percent", "auto_clean_cache_days", "favorite_update_interval_hours")
@@ -57,6 +57,7 @@ object PortablePreferences {
                 "float" -> requireBackup(p.value.toFloatOrNull()?.let { it.isFinite() && it in 1f..4.5f } == true, "Zoom inválido.")
                 "string" -> when (p.key) {
                     "theme_mode" -> requireBackup(p.value in setOf("DARK", "LIGHT", "SYSTEM"), "Tema inválido.")
+                    "app_icon_mode" -> requireBackup(p.value in com.example.data.icons.AppIconOption.validModes, "Modo de ícone inválido.")
                     "reader_mode" -> requireBackup(p.value in setOf("WEBTOON", "PAGED", "PAGED_LTR", "PAGED_RTL"), "Modo de leitura inválido.")
                     "reader_orientation" -> requireBackup(p.value in setOf("PORTRAIT", "LANDSCAPE", "SENSOR"), "Orientação inválida.")
                     "reader_background_color" -> requireBackup(p.value in setOf("OLED", "DARK", "SEPIA", "LIGHT"), "Fundo do leitor inválido.")

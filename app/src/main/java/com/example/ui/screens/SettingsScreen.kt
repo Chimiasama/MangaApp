@@ -126,10 +126,19 @@ fun SettingsScreen(
     onHomeSectionsChanged: (List<com.example.home.HomeSection>) -> Unit = {},
     onNsfwToggled: (Boolean) -> Unit = {},
     onChooseExportFolder: () -> Unit = {},
-    onClearExportFolder: () -> Unit = {}
+    onClearExportFolder: () -> Unit = {},
+    onAppIconModeSelected: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showRulesModal by remember { mutableStateOf(false) }
+    var previewGreeting by remember { mutableStateOf<com.example.data.icons.SpecialDayGreeting?>(null) }
+
+    previewGreeting?.let { greeting ->
+        com.example.ui.components.SpecialDayGreetingDialog(
+            greeting = greeting,
+            onDismiss = { previewGreeting = null }
+        )
+    }
 
     LaunchedEffect(Unit) {
         onRefreshCacheSize()
@@ -141,7 +150,7 @@ fun SettingsScreen(
             title = { Text("Restaurar backup?") },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Arquivo de " + java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.forLanguageTag("pt-BR")).format(java.util.Date(summary.createdAt)))
-                Text("${summary.favorites} favorito(s) · ${summary.history} obra(s) no histórico · ${summary.readChapters} capítulo(s) lido(s) · ${summary.bookmarks} marcador(es)")
+                Text("${summary.favorites} favorito(s) · ${summary.markedRead} já lido(s) · ${summary.notInterested} sem interesse · ${summary.history} obra(s) no histórico · ${summary.readChapters} capítulo(s) lido(s) · ${summary.bookmarks} marcador(es)")
                 Text("Os dados serão combinados com os atuais. O progresso mais recente será mantido. As configurações incluídas no arquivo serão aplicadas.")
             } },
             confirmButton = { androidx.compose.material3.TextButton(onClick = onRestoreBackup, modifier = Modifier.testTag("confirm_restore_backup")) { Text("Restaurar") } },
@@ -170,7 +179,7 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         com.example.ui.components.DisclosureSection("Backup e restauração", "Salve seus dados para outra instalação") {
-            Text("Salva favoritos, histórico, última página, posição de leitura, capítulos lidos, marcadores, buscas e configurações em um arquivo JSON. Guarde o arquivo fora da pasta do aplicativo antes de desinstalar.",
+            Text("Salva favoritos, já lidos, sem interesse, histórico, última página, posição de leitura, capítulos lidos, marcadores, buscas e configurações em um arquivo JSON. Guarde o arquivo fora da pasta do aplicativo antes de desinstalar.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
             Text("Os arquivos dos capítulos baixados ficam na exportação ZIP da Biblioteca.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp))
@@ -269,6 +278,16 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            com.example.ui.components.AppIconSelectorCard(
+                selectedMode = state.appIconMode,
+                onModeSelected = onAppIconModeSelected,
+                onPreviewGreeting = { option ->
+                    previewGreeting = com.example.data.icons.AppIconOption.greetingFor(option)
+                }
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 

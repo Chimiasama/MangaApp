@@ -130,6 +130,8 @@ class UserPreferencesRepository(private val context: Context) {
         val AUTO_CLEAN_DOWNLOADS_ENABLED = booleanPreferencesKey("auto_clean_downloads_enabled")
         val KEEP_FAVORITES_DOWNLOADS = booleanPreferencesKey("keep_favorites_downloads")
         val EXPORT_TREE_URI = stringPreferencesKey("export_tree_uri")
+        val APP_ICON_MODE = stringPreferencesKey("app_icon_mode")
+        val LAST_SPECIAL_GREETING_DATE = stringPreferencesKey("last_special_greeting_date")
     }
 
     val cachedNsfw: Boolean get() = false
@@ -161,6 +163,25 @@ class UserPreferencesRepository(private val context: Context) {
 
     val themeMode: Flow<String> = context.dataStore.data.map { prefs ->
         prefs[THEME_MODE] ?: "DARK"
+    }
+
+    val appIconMode: Flow<String> = context.dataStore.data.map { prefs ->
+        val saved = prefs[APP_ICON_MODE]
+        if (saved != null && saved in com.example.data.icons.AppIconOption.validModes) saved
+        else com.example.data.icons.APP_ICON_MODE_AUTO
+    }
+
+    suspend fun setAppIconMode(mode: String) {
+        val valid = if (mode in com.example.data.icons.AppIconOption.validModes) mode else com.example.data.icons.APP_ICON_MODE_AUTO
+        context.dataStore.edit { it[APP_ICON_MODE] = valid }
+    }
+
+    val lastSpecialGreetingDate: Flow<String?> = context.dataStore.data.map { prefs ->
+        prefs[LAST_SPECIAL_GREETING_DATE]
+    }
+
+    suspend fun setLastSpecialGreetingDate(dateKey: String) {
+        context.dataStore.edit { it[LAST_SPECIAL_GREETING_DATE] = dateKey }
     }
 
     val readerMode: Flow<String> = context.dataStore.data.map { prefs ->

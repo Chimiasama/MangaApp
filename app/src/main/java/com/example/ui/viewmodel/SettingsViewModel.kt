@@ -46,7 +46,8 @@ data class SettingsUiState(
     val favoriteUpdateIntervalHours: Int = 12,
     val nsfwEnabled: Boolean = false,
     val exportFolderUri: String? = null,
-    val exportFolderLabel: String = "Downloads (ou escolher ao exportar)"
+    val exportFolderLabel: String = "Downloads (ou escolher ao exportar)",
+    val appIconMode: String = com.example.data.icons.APP_ICON_MODE_AUTO
 )
 
 private data class ReaderPrefs(
@@ -94,7 +95,7 @@ class SettingsViewModel(
             try {
                 beforeSnapshot()
                 val summary = backupManager(context).save(context, uri)
-                _backupUiState.value = BackupUiState(message = "Backup salvo: ${summary.favorites} favorito(s) e ${summary.history} obra(s) no histórico.")
+                _backupUiState.value = BackupUiState(message = "Backup salvo: ${summary.favorites} favorito(s), ${summary.markedRead} já lido(s), ${summary.notInterested} sem interesse e ${summary.history} obra(s) no histórico.")
             } catch (cancelled: kotlinx.coroutines.CancellationException) { _backupUiState.value = BackupUiState(); throw cancelled }
             catch (error: Exception) { backupFailure("Não foi possível salvar o backup. Escolha outro local e tente novamente.", error) }
         }
@@ -230,6 +231,8 @@ class SettingsViewModel(
             treeUri?.let { "Pasta selecionada" } ?: "Downloads (ou escolher ao exportar)"
         }
         state.copy(exportFolderUri = treeUri, exportFolderLabel = label)
+    }.combine(preferencesRepository.appIconMode) { state, iconMode ->
+        state.copy(appIconMode = iconMode)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -382,6 +385,22 @@ class SettingsViewModel(
     fun setBatterySaverDimPercent(percent: Int) {
         viewModelScope.launch {
             preferencesRepository.setBatterySaverDimPercent(percent)
+        }
+    }
+
+    fun setAppIconMode(context: Context, mode: String) {
+        viewModelScope.launch {
+            preferencesRepository.setAppIconMode(mode)
+            val resolved = com.example.data.icons.AppIconOption.resolveForMode(mode)
+            val changed = runCatching { com.example.data.icons.AppIconManager.applyIcon(context.applicationContext, resolved) }.getOrDefault(false)
+            val text = if (mode == com.example.data.icons.APP_ICON_MODE_AUTO) {
+                "Modo automático ativado (hoje: ${resolved.label})."
+            } else if (changed) {
+                "Ícone '${resolved.label}' selecionado! Feche e reabra o app para ver na tela inicial."
+            } else {
+                "Ícone '${resolved.label}' já está ativo."
+            }
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }
