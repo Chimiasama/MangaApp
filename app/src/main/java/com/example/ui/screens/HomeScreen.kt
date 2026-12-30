@@ -56,8 +56,8 @@ fun HomeScreen(
 ) {
     val filters = state.quickFilters
     var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
-    val quickSources = listOf("all" to "Todas") + availableSources.filter { !it.isNsfw }.map { it.id to it.name }
-    val quickLanguages = listOf("all" to "Todos") + com.example.ui.components.searchLanguages.filter { it.first != "all" }
+    val quickSources = availableSources.filter { !it.isNsfw }.map { it.id to it.name }
+    val quickLanguages = com.example.ui.components.searchLanguages.filter { it.first != "all" }
     val hasActiveFilter = filters.isActive
     val advancedCount = filters.classifications.activeCount
     fun clearFilters() = onQuickFiltersChanged(HomeQuickFilters())
@@ -151,8 +151,8 @@ fun HomeScreen(
             }
         }
 
-        val selectedSourceLabel = quickSources.firstOrNull { it.first == filters.sourceId }?.second ?: "Todas"
-        val selectedLangLabel = quickLanguages.firstOrNull { it.first == filters.language }?.second ?: "Todos"
+        val selectedSourceLabel = quickSources.firstOrNull { it.first == filters.sourceId }?.second ?: "MangaDex"
+        val selectedLangLabel = quickLanguages.firstOrNull { it.first == filters.language }?.second ?: "Português"
         var showSourceMenu by rememberSaveable { mutableStateOf(false) }
         var showLangMenu by rememberSaveable { mutableStateOf(false) }
 
@@ -288,10 +288,6 @@ fun HomeScreen(
                             else "Nenhuma seção com resultados. Configure a tela inicial nos Ajustes.")
                         if (hasActiveFilter) {
                             Spacer(Modifier.height(8.dp))
-                            if (filters.language != "all") TextButton(
-                                onClick = { onQuickFiltersChanged(filters.copy(language = "all")) },
-                                modifier = Modifier.testTag("home_try_all_languages")
-                            ) { Text("Tentar com todos os idiomas") }
                             TextButton(onClick = {
                                 clearFilters()
                             }) { Text("Limpar filtros") }

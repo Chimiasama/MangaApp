@@ -265,31 +265,52 @@ class MangaRepository(
 
     fun getSourceById(id: String): MangaSource? = sourceRegistry[id]
 
-    private suspend fun cacheMangaToDb(mangaList: List<MangaModel>) {
-        for (manga in mangaList) {
-            val existing = mangaDao.getMangaByUrlSync(manga.url)
-            val entity = MangaEntity(
-                url = manga.url,
-                id = manga.id,
-                title = manga.title,
-                coverUrl = manga.coverUrl,
-                description = manga.description.ifBlank { existing?.description ?: "" },
-                sourceId = manga.sourceId,
-                genres = if (manga.genres.isNotEmpty()) manga.genres.joinToString(",") else (existing?.genres ?: ""),
-                isFavorite = existing?.isFavorite ?: false,
-                isNsfw = manga.isNsfw || (existing?.isNsfw ?: false),
-                addedTimestamp = existing?.addedTimestamp ?: System.currentTimeMillis(),
-                year = manga.year ?: existing?.year,
-                originalLanguage = manga.originalLanguage.ifBlank { existing?.originalLanguage.orEmpty() },
-                status = manga.status.takeUnless { it.equals("Unknown", true) || it.isBlank() } ?: existing?.status ?: "Unknown",
-                isMarkedRead = existing?.isMarkedRead ?: false,
-                markedReadAt = existing?.markedReadAt ?: 0L,
-                isNotInterested = existing?.isNotInterested ?: false,
-                notInterestedAt = existing?.notInterestedAt ?: 0L
-            )
-            mangaDao.cacheMangaPreservingFavorite(entity)
+    private suspend fun cacheMangaToDb(mangaList: List<MangaModel>) =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (mangaList.isEmpty()) return@withContext
+            for (manga in mangaList) {
+                val existing = mangaDao.getMangaByUrlSync(manga.url)
+                val newDescription = manga.description.ifBlank { existing?.description ?: "" }
+                val newGenres = if (manga.genres.isNotEmpty()) manga.genres.joinToString(",") else (existing?.genres ?: "")
+                val newIsNsfw = manga.isNsfw || (existing?.isNsfw ?: false)
+                val newYear = manga.year ?: existing?.year
+                val newOriginalLanguage = manga.originalLanguage.ifBlank { existing?.originalLanguage.orEmpty() }
+                val newStatus = manga.status.takeUnless { it.equals("Unknown", true) || it.isBlank() } ?: existing?.status ?: "Unknown"
+                if (existing != null &&
+                    existing.title == manga.title &&
+                    existing.coverUrl == manga.coverUrl &&
+                    existing.description == newDescription &&
+                    existing.sourceId == manga.sourceId &&
+                    existing.genres == newGenres &&
+                    existing.isNsfw == newIsNsfw &&
+                    existing.year == newYear &&
+                    existing.originalLanguage == newOriginalLanguage &&
+                    existing.status == newStatus
+                ) {
+                    continue
+                }
+                val entity = MangaEntity(
+                    url = manga.url,
+                    id = manga.id,
+                    title = manga.title,
+                    coverUrl = manga.coverUrl,
+                    description = newDescription,
+                    sourceId = manga.sourceId,
+                    genres = newGenres,
+                    isFavorite = existing?.isFavorite ?: false,
+                    isNsfw = newIsNsfw,
+                    addedTimestamp = existing?.addedTimestamp ?: System.currentTimeMillis(),
+                    year = newYear,
+                    originalLanguage = newOriginalLanguage,
+                    status = newStatus,
+                    isMarkedRead = existing?.isMarkedRead ?: false,
+                    markedReadAt = existing?.markedReadAt ?: 0L,
+                    isNotInterested = existing?.isNotInterested ?: false,
+                    notInterestedAt = existing?.notInterestedAt ?: 0L
+                )
+                mangaDao.cacheMangaPreservingFavorite(entity)
+            }
         }
-    }
 
     suspend fun getCatalogManga(query: String, sourceId: String?, language: String, yearRange: String,
         filters: com.example.source.CatalogFilters = com.example.source.CatalogFilters()): List<MangaModel> =

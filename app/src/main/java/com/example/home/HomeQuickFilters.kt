@@ -6,8 +6,8 @@ import com.example.source.MangaModel
 
 /** Temporary home selections; language is resolved by the source's chapter-language query. */
 data class HomeQuickFilters(
-    val sourceId: String = "all",
-    val language: String = "all",
+    val sourceId: String = "mangadex",
+    val language: String = "pt-br",
     val genreId: String? = null,
     val catalogFilters: CatalogFilters = CatalogFilters()
 ) {
@@ -18,11 +18,11 @@ data class HomeQuickFilters(
             catalogFilters
         }
 
-    val isActive get() = sourceId != "all" || language != "all" || classifications.isActive
+    val isActive get() = sourceId != "mangadex" || language != "pt-br" || classifications.isActive
 
     fun catalogRequest(section: BrowseFilterRequest): BrowseFilterRequest = section.copy(
-        sourceId = if (sourceId != "all") sourceId else section.sourceId,
-        language = if (language != "all") language else section.language,
+        sourceId = sourceId,
+        language = language,
         filters = if (classifications.isActive) classifications else section.filters
     )
 

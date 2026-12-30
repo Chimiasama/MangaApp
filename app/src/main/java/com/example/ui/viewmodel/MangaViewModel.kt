@@ -363,11 +363,11 @@ class MangaViewModel(
                 )
                 if (catalog.warning != null) failure = "Não foi possível atualizar todas as seções."
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                if (catalog.items.isNotEmpty() || quick.isActive || key !in pools) {
+                if (catalog.items.isNotEmpty() || (catalog.warning == null && quick.isActive) || key !in pools) {
                     pools[key] = catalog.items
                 }
                 homeCatalogSections = buildSections(pools)
-                publishHome(loading = true, error = failure)
+                publishHome(loading = true, error = null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -557,22 +557,34 @@ class MangaViewModel(
             }
             viewModelScope.launch {
                 repository.continueReadingManga.distinctUntilChanged().collectLatest { mangas ->
-                    homeHistoryItems = mangas
-                    publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+                    if (mangas != homeHistoryItems) {
+                        homeHistoryItems = mangas
+                        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+                    }
                 }
             }
         }
         viewModelScope.launch {
-            repository.markedReadMangas.collect { hidden ->
-                markedReadUrlsCache = hidden.mapTo(mutableSetOf()) { it.url }
-                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
-            }
+            repository.markedReadMangas
+                .map { hidden -> hidden.mapTo(mutableSetOf()) { it.url } }
+                .distinctUntilChanged()
+                .collect { urls ->
+                    if (urls != markedReadUrlsCache) {
+                        markedReadUrlsCache = urls
+                        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+                    }
+                }
         }
         viewModelScope.launch {
-            repository.notInterestedMangas.collect { hidden ->
-                notInterestedUrlsCache = hidden.mapTo(mutableSetOf()) { it.url }
-                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
-            }
+            repository.notInterestedMangas
+                .map { hidden -> hidden.mapTo(mutableSetOf()) { it.url } }
+                .distinctUntilChanged()
+                .collect { urls ->
+                    if (urls != notInterestedUrlsCache) {
+                        notInterestedUrlsCache = urls
+                        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+                    }
+                }
         }
         viewModelScope.launch {
             repository.connectivity.distinctUntilChanged().collect { online ->
