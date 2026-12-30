@@ -11,15 +11,21 @@ interface MangaDao {
 
     @Query("""SELECT m.* FROM manga_favorites AS m
         INNER JOIN reading_progress AS p ON p.mangaUrl = m.url
-        WHERE TRIM(m.title) != '' AND TRIM(m.sourceId) != ''
+        WHERE TRIM(m.title) != '' AND TRIM(m.sourceId) != '' AND m.isMarkedRead = 0
         ORDER BY p.timestamp DESC""")
     fun getContinueReadingMangas(): Flow<List<MangaEntity>>
 
-    @Query("SELECT * FROM manga_favorites WHERE isFavorite = 1 ORDER BY addedTimestamp DESC")
+    @Query("SELECT * FROM manga_favorites WHERE isFavorite = 1 AND isMarkedRead = 0 ORDER BY addedTimestamp DESC")
     fun getFavoriteMangas(): Flow<List<MangaEntity>>
 
     @Query("SELECT * FROM manga_favorites WHERE isFavorite = 1")
     suspend fun getAllFavoritesSync(): List<MangaEntity>
+
+    @Query("SELECT * FROM manga_favorites WHERE isMarkedRead = 1 ORDER BY markedReadAt DESC, addedTimestamp DESC")
+    fun getMarkedReadMangas(): Flow<List<MangaEntity>>
+
+    @Query("SELECT * FROM manga_favorites WHERE isMarkedRead = 1")
+    suspend fun getAllMarkedReadSync(): List<MangaEntity>
 
     @Query("SELECT * FROM manga_favorites WHERE url = :url LIMIT 1")
     fun getMangaByUrl(url: String): Flow<MangaEntity?>
@@ -36,8 +42,12 @@ interface MangaDao {
     @androidx.room.Transaction
     suspend fun cacheMangaPreservingFavorite(manga: MangaEntity) {
         val current = getMangaByUrlSync(manga.url)
-        insertManga(manga.copy(isFavorite = current?.isFavorite ?: false,
-            addedTimestamp = current?.addedTimestamp ?: manga.addedTimestamp))
+        insertManga(manga.copy(
+            isFavorite = current?.isFavorite ?: false,
+            addedTimestamp = current?.addedTimestamp ?: manga.addedTimestamp,
+            isMarkedRead = current?.isMarkedRead ?: false,
+            markedReadAt = current?.markedReadAt ?: 0L
+        ))
     }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -53,4 +63,7 @@ interface MangaDao {
 
     @Query("UPDATE manga_favorites SET isFavorite = :isFavorite WHERE url = :url")
     suspend fun updateFavoriteStatus(url: String, isFavorite: Boolean)
+
+    @Query("UPDATE manga_favorites SET isMarkedRead = :isMarkedRead, markedReadAt = :markedReadAt WHERE url = :url")
+    suspend fun updateMarkedReadStatus(url: String, isMarkedRead: Boolean, markedReadAt: Long)
 }

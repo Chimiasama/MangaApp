@@ -28,10 +28,12 @@ class ChapterLanguagePersistenceTest {
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN year")
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN originalLanguage")
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN status")
+        sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN isMarkedRead")
+        sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN markedReadAt")
         sqlite.version = 7
         sqlite.close()
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, name).allowMainThreadQueries()
-            .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11).build()
+            .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12).build()
         try {
             val old = migrated.chapterDao().getChapterByIdSync("saved")!!
             assertTrue(old.isRead)

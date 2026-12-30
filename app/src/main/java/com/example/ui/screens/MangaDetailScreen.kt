@@ -38,13 +38,15 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -116,7 +118,8 @@ fun MangaDetailScreen(
     isEnqueueingDownloads: Boolean = false,
     downloadQueueError: String? = null,
     onAuthorMangaClick: (MangaModel) -> Unit = {},
-    onExportDownloadedChapters: (List<DownloadEntity>) -> Unit = {}
+    onExportDownloadedChapters: (List<DownloadEntity>) -> Unit = {},
+    onToggleMarkedRead: ((MangaModel) -> Unit)? = null
 ) {
     val manga = state.manga ?: return
     val effectiveLanguage = when (val l = selectedLanguage.lowercase(java.util.Locale.ROOT)) {
@@ -234,29 +237,68 @@ fun MangaDetailScreen(
                         label = "favorite_fixed_marker_scale"
                     )
 
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleFavorite(manga)
-                        },
+                    Column(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(16.dp)
-                            .graphicsLayer {
-                                scaleX = favoriteScale
-                                scaleY = favoriteScale
-                            }
-                            .background(
-                                if (state.isFavorite) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.5f),
-                                CircleShape
-                            )
-                            .testTag("favorite_fixed_marker")
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = if (state.isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (state.isFavorite) "Remover dos Favoritos" else "Adicionar aos Favoritos",
-                            tint = Color.White
-                        )
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onToggleFavorite(manga)
+                            },
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = favoriteScale
+                                    scaleY = favoriteScale
+                                }
+                                .background(
+                                    if (state.isFavorite) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.5f),
+                                    CircleShape
+                                )
+                                .testTag("favorite_fixed_marker")
+                        ) {
+                            Icon(
+                                imageVector = if (state.isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = if (state.isFavorite) "Remover dos Favoritos" else "Adicionar aos Favoritos",
+                                tint = Color.White
+                            )
+                        }
+
+                        if (onToggleMarkedRead != null) {
+                            val markedReadScale by animateFloatAsState(
+                                targetValue = if (state.isMarkedRead) 1.15f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "marked_read_fixed_marker_scale"
+                            )
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onToggleMarkedRead(manga)
+                                },
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = markedReadScale
+                                        scaleY = markedReadScale
+                                    }
+                                    .background(
+                                        if (state.isMarkedRead) MaterialTheme.colorScheme.secondary else Color.Black.copy(alpha = 0.5f),
+                                        CircleShape
+                                    )
+                                    .testTag("mark_read_fixed_marker")
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isMarkedRead) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+                                    contentDescription = if (state.isMarkedRead) "Desmarcar como já lido" else "Marcar como já lido",
+                                    tint = Color.White
+                                )
+                            }
+                        }
                     }
 
                     // Cover + Header info

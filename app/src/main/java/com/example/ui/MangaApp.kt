@@ -1,6 +1,7 @@
 package com.example.ui
 
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
@@ -167,6 +168,8 @@ fun MangaApp(
     val backupState by settingsViewModel.backupUiState.collectAsStateWithLifecycle()
 
     val favorites by mangaViewModel.favorites.collectAsStateWithLifecycle()
+    val markedReadMangas by mangaViewModel.markedReadMangas.collectAsStateWithLifecycle()
+    val markedReadUrls = remember(markedReadMangas) { markedReadMangas.mapTo(mutableSetOf()) { it.url } }
     fun toggleFavorite(manga: MangaModel) {
         if (favorites.none { it.url == manga.url }) requestNotifications()
         mangaViewModel.toggleFavorite(manga)
@@ -304,7 +307,32 @@ fun MangaApp(
     ) {
     com.example.ui.components.SynopsisPreview(synopsisPreview, mangaViewModel::closeSynopsis, mangaViewModel::retrySynopsis,
         translationModelState, settingsViewModel::downloadTranslationModel)
+    val appSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val appScope = androidx.compose.runtime.rememberCoroutineScope()
+    fun toggleMarkedReadWithUndo(manga: MangaModel) {
+        val wasMarked = manga.url in markedReadUrls
+        mangaViewModel.toggleMarkedRead(manga)
+        appScope.launch {
+            appSnackbarHostState.currentSnackbarData?.dismiss()
+            if (!wasMarked) {
+                val res = appSnackbarHostState.showSnackbar(
+                    message = "Já lido (oculto): ${manga.title}",
+                    actionLabel = "Desfazer",
+                    duration = androidx.compose.material3.SnackbarDuration.Short
+                )
+                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    mangaViewModel.restoreMarkedRead(manga.url)
+                }
+            } else {
+                appSnackbarHostState.showSnackbar(
+                    message = "Reativado: ${manga.title}",
+                    duration = androidx.compose.material3.SnackbarDuration.Short
+                )
+            }
+        }
+    }
     Scaffold(
+        snackbarHost = { androidx.compose.material3.SnackbarHost(appSnackbarHostState) },
         bottomBar = {
             if (currentRoute in bottomNavRoutes && !browsingWithKeyboard) {
                 NavigationBar(
@@ -418,6 +446,8 @@ fun MangaApp(
                         navController.navigate(MangaDestinations.DETAIL)
                     },
                     onFavoriteToggle = ::toggleFavorite,
+                    markedReadUrls = markedReadUrls,
+                    onMarkReadToggle = ::toggleMarkedReadWithUndo,
                     onContinue = { manga ->
                         history.find { it.mangaUrl == manga.url }?.let {
                             mangaViewModel.resumeReadingFromProgress(it)
@@ -466,6 +496,8 @@ fun MangaApp(
                     },
                     onFavoriteToggle = ::toggleFavorite,
                     favoriteUrls = favorites.map { it.url }.toSet(),
+                    markedReadUrls = markedReadUrls,
+                    onMarkReadToggle = ::toggleMarkedReadWithUndo,
                     onDeleteSearchHistoryItem = { id -> mangaViewModel.deleteSearchHistoryItem(id) },
                     onClearSearchHistory = { mangaViewModel.clearSearchHistory() },
                     onRefresh = { mangaViewModel.refresh() },
@@ -525,7 +557,10 @@ fun MangaApp(
                             navController.popBackStack()
                         }
                     } else null,
-                    onExportDownloads = mangaViewModel::prepareZipExport
+                    onExportDownloads = mangaViewModel::prepareZipExport,
+                    markedReadMangas = markedReadMangas,
+                    onMarkReadToggle = mangaViewModel::toggleMarkedRead,
+                    onRestoreMarkedRead = mangaViewModel::restoreMarkedRead
                 )
             }
 
@@ -623,7 +658,8 @@ fun MangaApp(
                             popUpTo(MangaDestinations.BROWSE) { inclusive = false }
                         }
                     },
-                    onExportDownloadedChapters = mangaViewModel::prepareZipExport
+                    onExportDownloadedChapters = mangaViewModel::prepareZipExport,
+                    onToggleMarkedRead = ::toggleMarkedReadWithUndo
                 )
             }
 

@@ -137,7 +137,9 @@ fun BrowseScreen(
     diagnosticsEnabled: Boolean = false,
     onPreviewFilters: (BrowseFilterRequest) -> Unit = {},
     onDismissFilterPreview: () -> Unit = {},
-    onBackFromSearch: (() -> Unit)? = null
+    onBackFromSearch: (() -> Unit)? = null,
+    markedReadUrls: Set<String> = emptySet(),
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null
 ) {
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
@@ -424,6 +426,7 @@ fun BrowseScreen(
                         state = state,
                         visibleError = visibleError,
                         favoriteUrls = favoriteUrls,
+                        markedReadUrls = markedReadUrls,
                         isFilterOrSearchActive = isFilterOrSearchActive,
                         onRefresh = onRefresh,
                         onClear = {
@@ -436,7 +439,8 @@ fun BrowseScreen(
                             dismissSearchKeyboard()
                             onMangaClick(manga)
                         },
-                        onFavoriteToggle = onFavoriteToggle
+                        onFavoriteToggle = onFavoriteToggle,
+                        onMarkReadToggle = onMarkReadToggle
                     )
                 }
             }
@@ -749,13 +753,18 @@ private fun BrowseResultsGrid(
     state: BrowseUiState,
     visibleError: String?,
     favoriteUrls: Set<String>,
+    markedReadUrls: Set<String>,
     isFilterOrSearchActive: Boolean,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
     onMangaClick: (MangaModel) -> Unit,
-    onFavoriteToggle: (MangaModel) -> Unit
+    onFavoriteToggle: (MangaModel) -> Unit,
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null
 ) {
     var groupByWork by rememberSaveable { mutableStateOf(false) }
+    val visibleList = remember(state.mangaList, markedReadUrls) {
+        if (markedReadUrls.isEmpty()) state.mangaList else state.mangaList.filterNot { it.url in markedReadUrls }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -763,7 +772,7 @@ private fun BrowseResultsGrid(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val countLabel = if (isFilterOrSearchActive) "${state.mangaList.size} resultados" else "Populares (${state.mangaList.size})"
+            val countLabel = if (isFilterOrSearchActive) "${visibleList.size} resultados" else "Populares (${visibleList.size})"
             Text(countLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -806,9 +815,9 @@ private fun BrowseResultsGrid(
             }
         }
 
-        val showSourceBadges = groupByWork || state.mangaList.map { it.sourceId }.distinct().size > 1
+        val showSourceBadges = groupByWork || visibleList.map { it.sourceId }.distinct().size > 1
         if (groupByWork) {
-            val groups = remember(state.mangaList) { groupSearchResultsByWork(state.mangaList) }
+            val groups = remember(visibleList) { groupSearchResultsByWork(visibleList) }
             LazyColumn(
                 contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -853,6 +862,8 @@ private fun BrowseResultsGrid(
                                     onClick = { onMangaClick(manga) },
                                     isFavorite = manga.url in favoriteUrls,
                                     onFavoriteToggle = { onFavoriteToggle(manga) },
+                                    isMarkedRead = manga.url in markedReadUrls,
+                                    onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
                                     showSource = true,
                                     modifier = Modifier.width(136.dp)
                                 )
@@ -869,12 +880,14 @@ private fun BrowseResultsGrid(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(state.mangaList) { manga ->
+                items(visibleList) { manga ->
                     MangaCard(
                         manga = manga,
                         onClick = { onMangaClick(manga) },
                         isFavorite = manga.url in favoriteUrls,
                         onFavoriteToggle = { onFavoriteToggle(manga) },
+                        isMarkedRead = manga.url in markedReadUrls,
+                        onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
                         showSource = showSourceBadges
                     )
                 }

@@ -150,6 +150,7 @@ class MangaViewModel(
     private var homeConfigurations: List<HomeSection> = HomeSections.defaults
     private var homeCatalogSections = emptyList<GenreCarouselSection>()
     private var homeHistoryItems = emptyList<MangaModel>()
+    private var markedReadUrlsCache: Set<String> = emptySet()
     private var browseRequested = false
 
     fun updateHomeQuickFilters(filters: HomeQuickFilters) {
@@ -179,10 +180,22 @@ class MangaViewModel(
 
     private fun publishHome(loading: Boolean = false, error: String? = null) {
         val filters = _homeUiState.value.quickFilters
+        val hiddenUrls = markedReadUrlsCache
         val sections = homeConfigurations.filter { it.active }.sortedBy { it.position }.mapNotNull { section ->
             if (section.type == HomeSectionType.CONTINUE_READING)
-                if (filters.isActive) null else GenreCarouselSection(section.id, section.title, "all", homeHistoryItems, true)
-            else homeCatalogSections.find { it.id == section.id }?.copy(title = section.title)
+                if (filters.isActive) null else GenreCarouselSection(
+                    section.id,
+                    section.title,
+                    "all",
+                    homeHistoryItems.filterNot { it.url in hiddenUrls },
+                    true
+                )
+            else homeCatalogSections.find { it.id == section.id }?.let { catalogSection ->
+                catalogSection.copy(
+                    title = section.title,
+                    items = catalogSection.items.filterNot { it.url in hiddenUrls }
+                )
+            }
         }
         val limits = homeConfigurations.associate { it.id to it.itemCount }
         val deduplicated = deduplicateHomeSections(sections, limits)
@@ -230,6 +243,9 @@ class MangaViewModel(
 
     // Room Flows
     val favorites: StateFlow<List<MangaEntity>> = repository.favorites
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val markedReadMangas: StateFlow<List<MangaEntity>> = repository.markedReadMangas
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favoriteUpdates = (repository.appContext?.let { com.example.data.updates.FavoriteUpdatesStore(it).snapshots }
@@ -288,6 +304,14 @@ class MangaViewModel(
     }.combine(_filterPreview) { state, preview -> state.copy(filterPreview = preview)
     }.combine(_connectionDiagnostic) { state, diagnostic ->
         state.copy(connectionDiagnostic = diagnostic)
+    }.combine(markedReadMangas) { state, markedRead ->
+        val hiddenUrls = markedRead.mapTo(mutableSetOf()) { it.url }
+        if (hiddenUrls.isEmpty()) state else state.copy(
+            mangaList = state.mangaList.filterNot { it.url in hiddenUrls },
+            carouselSections = state.carouselSections.map { section ->
+                section.copy(items = section.items.filterNot { it.url in hiddenUrls })
+            }
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BrowseUiState())
 
     // Manga Detail State
@@ -297,6 +321,7 @@ class MangaViewModel(
     private val _detailChapterLanguage = MutableStateFlow("pt-br")
     private val _isLoadingDetail = MutableStateFlow(false)
     private val _isFavorite = MutableStateFlow(false)
+    private val _isMarkedRead = MutableStateFlow(false)
     private val _currentMangaProgress = MutableStateFlow<ProgressEntity?>(null)
 
     private val _detailMalRecommendations = MutableStateFlow<List<MalRecommendationItem>>(emptyList())
@@ -344,6 +369,17 @@ class MangaViewModel(
         .combine(authorSuggestions) { state, suggestions -> state.copy(authorSuggestions =
             suggestions.takeIf { it.mangaUrl == state.manga?.url && it.sourceId == state.manga?.sourceId }
                 ?: com.example.source.AuthorSuggestions()) }
+        .combine(_isMarkedRead) { state, markedRead ->
+            state.copy(isMarkedRead = markedRead)
+        }
+        .combine(markedReadMangas) { state, hidden ->
+            val hiddenUrls = hidden.mapTo(mutableSetOf()) { it.url }
+            if (hiddenUrls.isEmpty()) state else state.copy(
+                authorSuggestions = state.authorSuggestions.copy(
+                    items = state.authorSuggestions.items.filterNot { it.url in hiddenUrls }
+                )
+            )
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MangaDetailUiState())
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -378,6 +414,12 @@ class MangaViewModel(
                     homeHistoryItems = mangas
                     publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
                 }
+            }
+        }
+        viewModelScope.launch {
+            repository.markedReadMangas.collect { hidden ->
+                markedReadUrlsCache = hidden.mapTo(mutableSetOf()) { it.url }
+                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
             }
         }
         viewModelScope.launch {
@@ -422,7 +464,8 @@ class MangaViewModel(
                 }
                 ensureActive()
                 _filterPreview.value = FilterPreviewState(request, result.items.count {
-                    request.filters.matches(it) && matchesYearRange(it.year, request.yearRange, it.description)
+                    it.url !in markedReadUrlsCache &&
+                        request.filters.matches(it) && matchesYearRange(it.year, request.yearRange, it.description)
                 })
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { _filterPreview.value = FilterPreviewState(request) }
@@ -687,6 +730,7 @@ class MangaViewModel(
     }
 
     private var detailFavoriteJob: Job? = null
+    private var detailMarkedReadJob: Job? = null
     private var detailProgressJob: Job? = null
     private var detailMalJob: Job? = null
 
@@ -696,10 +740,12 @@ class MangaViewModel(
         _detailSynopsis.value = DetailSynopsis()
         if (repository.appContext != null) loadDetailSynopsis(manga)
         detailFavoriteJob?.cancel()
+        detailMarkedReadJob?.cancel()
         detailProgressJob?.cancel()
         detailMalJob?.cancel()
         _currentMangaProgress.value = null
         _isFavorite.value = false
+        _isMarkedRead.value = manga.url in markedReadUrlsCache
         _detailMalRecommendations.value = emptyList()
         detailFavoriteJob = viewModelScope.launch {
             _isLoadingDetail.value = true
@@ -708,6 +754,11 @@ class MangaViewModel(
             // Check favorite status from Room
             repository.isFavorite(manga.url).collect { isFav ->
                 _isFavorite.value = isFav
+            }
+        }
+        detailMarkedReadJob = viewModelScope.launch {
+            repository.isMarkedRead(manga.url).collect { marked ->
+                _isMarkedRead.value = marked
             }
         }
         detailProgressJob = viewModelScope.launch {
@@ -813,6 +864,48 @@ class MangaViewModel(
     fun removeFavoriteByUrl(mangaUrl: String) {
         viewModelScope.launch {
             repository.removeFavorite(mangaUrl)
+        }
+    }
+
+    fun toggleMarkedRead(manga: MangaModel) {
+        val wasMarked = if (_detailManga.value?.url == manga.url) {
+            _isMarkedRead.value
+        } else {
+            manga.url in markedReadUrlsCache
+        }
+        val newMarked = !wasMarked
+        if (_detailManga.value?.url == manga.url) {
+            _isMarkedRead.value = newMarked
+        }
+        markedReadUrlsCache = if (newMarked) markedReadUrlsCache + manga.url else markedReadUrlsCache - manga.url
+        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+        viewModelScope.launch {
+            try {
+                if (newMarked) {
+                    repository.markMangaRead(manga)
+                } else {
+                    repository.unmarkMangaRead(manga.url)
+                }
+            } catch (_: Exception) {
+                if (_detailManga.value?.url == manga.url) {
+                    _isMarkedRead.value = wasMarked
+                }
+                markedReadUrlsCache = if (wasMarked) markedReadUrlsCache + manga.url else markedReadUrlsCache - manga.url
+                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+            }
+        }
+    }
+
+    fun restoreMarkedRead(mangaUrl: String) {
+        if (_detailManga.value?.url == mangaUrl) {
+            _isMarkedRead.value = false
+        }
+        markedReadUrlsCache = markedReadUrlsCache - mangaUrl
+        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+        viewModelScope.launch {
+            try {
+                repository.unmarkMangaRead(mangaUrl)
+            } catch (_: Exception) {}
         }
     }
 

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.animation.core.Spring
@@ -59,6 +61,8 @@ fun MangaCard(
     onClick: () -> Unit,
     isFavorite: Boolean = false,
     onFavoriteToggle: (() -> Unit)? = null,
+    isMarkedRead: Boolean = false,
+    onMarkReadToggle: (() -> Unit)? = null,
     showSource: Boolean = true,
     badgeText: String? = null,
     subtitle: String? = null,
@@ -131,40 +135,85 @@ fun MangaCard(
                     }
                 }
 
-                // Favorite button icon overlay
-                if (onFavoriteToggle != null) {
-                    val favScale by animateFloatAsState(
-                        targetValue = if (isFavorite) 1.2f else 1.0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "card_fav_scale"
-                    )
-
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onFavoriteToggle()
-                        },
+                // Favorite heart and "Já lido" book icon overlay
+                if (onFavoriteToggle != null || onMarkReadToggle != null) {
+                    Column(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(40.dp)
-                            .graphicsLayer {
-                                scaleX = favScale
-                                scaleY = favScale
-                            }
-                            .testTag("favorite_button_${manga.id}")
+                            .padding(2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos",
-                            tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
-                            modifier = Modifier.size(26.dp)
-                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                                .padding(5.dp)
-                        )
+                        if (onFavoriteToggle != null) {
+                            val favScale by animateFloatAsState(
+                                targetValue = if (isFavorite) 1.2f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "card_fav_scale"
+                            )
+
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onFavoriteToggle()
+                                },
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = favScale
+                                        scaleY = favScale
+                                    }
+                                    .testTag("favorite_button_${manga.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Outlined.FavoriteBorder,
+                                    contentDescription = if (isFavorite) "Remover dos favoritos" else "Adicionar aos favoritos",
+                                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                                        .padding(5.dp)
+                                )
+                            }
+                        }
+
+                        if (onMarkReadToggle != null) {
+                            val readScale by animateFloatAsState(
+                                targetValue = if (isMarkedRead) 1.15f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "card_read_scale"
+                            )
+
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onMarkReadToggle()
+                                },
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = readScale
+                                        scaleY = readScale
+                                    }
+                                    .testTag("mark_read_button_${manga.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isMarkedRead) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
+                                    contentDescription = if (isMarkedRead) "Desmarcar como já lido" else "Marcar como já lido",
+                                    tint = if (isMarkedRead) Color.White else Color.White,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .background(
+                                            if (isMarkedRead) MaterialTheme.colorScheme.secondary.copy(alpha = 0.92f)
+                                            else Color.Black.copy(alpha = 0.5f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                        .padding(5.dp)
+                                )
+                            }
+                        }
                     }
                 }
 

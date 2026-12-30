@@ -18,7 +18,9 @@ data class MangaEntity(
     val addedTimestamp: Long = System.currentTimeMillis(),
     val year: Int? = null,
     @ColumnInfo(defaultValue = "''") val originalLanguage: String = "",
-    @ColumnInfo(defaultValue = "'Unknown'") val status: String = "Unknown"
+    @ColumnInfo(defaultValue = "'Unknown'") val status: String = "Unknown",
+    @ColumnInfo(defaultValue = "0") val isMarkedRead: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val markedReadAt: Long = 0L
 )
 
 /**

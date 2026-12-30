@@ -31,7 +31,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
@@ -39,9 +41,12 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -121,7 +126,10 @@ fun LibraryScreen(
     isDeletingDownloads: Boolean = false,
     downloadDeletionError: String? = null,
     favoriteUpdateCounts: Map<String, Int> = emptyMap(),
-    onExportDownloads: (List<DownloadEntity>) -> Unit = {}
+    onExportDownloads: (List<DownloadEntity>) -> Unit = {},
+    markedReadMangas: List<MangaEntity> = emptyList(),
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null,
+    onRestoreMarkedRead: (String) -> Unit = {}
 ) {
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -269,7 +277,23 @@ fun LibraryScreen(
                             }
                         }
                     },
-                    updateCounts = favoriteUpdateCounts
+                    updateCounts = favoriteUpdateCounts,
+                    onMarkReadToggle = onMarkReadToggle?.let { toggle ->
+                        { manga ->
+                            toggle(manga)
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "Marcado como já lido: ${manga.title}",
+                                    actionLabel = "Desfazer",
+                                    duration = androidx.compose.material3.SnackbarDuration.Short
+                                )
+                                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                    onRestoreMarkedRead(manga.url)
+                                }
+                            }
+                        }
+                    }
                 )
                 1 -> BookmarksList(
                     bookmarks = bookmarks,
@@ -278,8 +302,23 @@ fun LibraryScreen(
                 )
                 2 -> HistoryList(
                     history = history,
+                    markedReadMangas = markedReadMangas,
                     onContinueReading = onContinueReading,
-                    onDeleteHistory = onDeleteHistory
+                    onDeleteHistory = onDeleteHistory,
+                    onMangaClick = onMangaClick,
+                    onRestoreMarkedRead = { url ->
+                        val restored = markedReadMangas.firstOrNull { it.url == url }
+                        onRestoreMarkedRead(url)
+                        if (restored != null) {
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(
+                                    message = "Reativado: ${restored.title}",
+                                    duration = androidx.compose.material3.SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    }
                 )
                 3 -> DownloadsList(
                     downloads = downloads,
@@ -456,7 +495,8 @@ private fun FavoritesList(
     favorites: List<MangaEntity>,
     onMangaClick: (MangaModel) -> Unit,
     onDeleteFavorite: (String) -> Unit = {},
-    updateCounts: Map<String, Int> = emptyMap()
+    updateCounts: Map<String, Int> = emptyMap(),
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null
 ) {
     if (favorites.isEmpty()) {
         Box(
@@ -642,6 +682,7 @@ private fun FavoritesList(
                                 manga = model,
                                 onClick = { onMangaClick(model) },
                                 isFavorite = true,
+                                onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(model) } },
                                 badgeText = if (newCount > 0) "+$newCount" else null
                             )
                         }
@@ -655,117 +696,315 @@ private fun FavoritesList(
 @Composable
 private fun HistoryList(
     history: List<ProgressEntity>,
+    markedReadMangas: List<MangaEntity> = emptyList(),
     onContinueReading: (ProgressEntity) -> Unit,
-    onDeleteHistory: (String) -> Unit = {}
+    onDeleteHistory: (String) -> Unit = {},
+    onMangaClick: (MangaModel) -> Unit = {},
+    onRestoreMarkedRead: (String) -> Unit = {}
 ) {
-    if (history.isEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Default.History,
-                    contentDescription = "Sem Histórico",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(64.dp)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Nenhum histórico recente",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "O progresso de leitura será salvo automaticamente aqui.",
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+    val markedReadUrls = remember(markedReadMangas) { markedReadMangas.mapTo(mutableSetOf()) { it.url } }
+    val activeHistory = remember(history, markedReadUrls) {
+        if (markedReadUrls.isEmpty()) history else history.filterNot { it.mangaUrl in markedReadUrls }
+    }
+    var showMarkedReadFolder by rememberSaveable { mutableStateOf(false) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().testTag("history_list")
+    ) {
+        item(key = "marked_read_folder") {
+            MarkedReadFolderSection(
+                markedReadMangas = markedReadMangas,
+                expanded = showMarkedReadFolder,
+                onToggleExpanded = { showMarkedReadFolder = !showMarkedReadFolder },
+                onMangaClick = onMangaClick,
+                onRestoreMarkedRead = onRestoreMarkedRead
+            )
         }
-    } else {
-        Column(modifier = Modifier.fillMaxSize()) {
-            SwipeGestureHintHeader()
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(history) { progress ->
-                    SwipeableLibraryItem(
-                        onDelete = { onDeleteHistory(progress.mangaUrl) },
-                        onRefresh = { onContinueReading(progress) },
-                        deleteLabel = "Excluir Histórico",
-                        refreshLabel = "Continuar",
-                        testTag = "history_swipe_item_${progress.chapterId}"
+
+        if (activeHistory.isEmpty()) {
+            item(key = "empty_history") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Sem Histórico",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(64.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Nenhum histórico recente",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "O progresso de leitura será salvo automaticamente aqui.",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            item(key = "swipe_hint") {
+                SwipeGestureHintHeader()
+            }
+            items(activeHistory, key = { "${it.mangaUrl}_${it.chapterId}" }) { progress ->
+                SwipeableLibraryItem(
+                    onDelete = { onDeleteHistory(progress.mangaUrl) },
+                    onRefresh = { onContinueReading(progress) },
+                    deleteLabel = "Excluir Histórico",
+                    refreshLabel = "Continuar",
+                    testTag = "history_swipe_item_${progress.chapterId}"
+                ) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onContinueReading(progress) }
+                            .testTag("history_item_${progress.chapterId}"),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
-                        Card(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onContinueReading(progress) }
-                                .testTag("history_item_${progress.chapterId}"),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .size(48.dp)
+                                    .background(PrimaryPurple.copy(alpha = 0.2f), RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .background(PrimaryPurple.copy(alpha = 0.2f), RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Book,
-                                        contentDescription = null,
-                                        tint = PrimaryPurple
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(16.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = progress.chapterTitle,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    val currentPage = progress.lastPageRead + 1
-                                    val total = progress.totalPages
-                                    val offsetText = if (progress.scrollOffset > 0) " • Posição exata" else ""
-                                    Text(
-                                        text = "Progresso: Página $currentPage de $total$offsetText",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    val progressFraction = if (total > 0) currentPage.toFloat() / total.toFloat() else 0f
-                                    LinearProgressIndicator(
-                                        progress = { progressFraction },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp)),
-                                        color = AccentGold,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
-                                    contentDescription = "Continuar",
+                                    imageVector = Icons.Default.Book,
+                                    contentDescription = null,
                                     tint = PrimaryPurple
                                 )
+                            }
+
+                            Spacer(modifier = Modifier.width(16.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = progress.chapterTitle,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                val currentPage = progress.lastPageRead + 1
+                                val total = progress.totalPages
+                                val offsetText = if (progress.scrollOffset > 0) " • Posição exata" else ""
+                                Text(
+                                    text = "Progresso: Página $currentPage de $total$offsetText",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val progressFraction = if (total > 0) currentPage.toFloat() / total.toFloat() else 0f
+                                LinearProgressIndicator(
+                                    progress = { progressFraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(2.dp)),
+                                    color = AccentGold,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Continuar",
+                                tint = PrimaryPurple
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkedReadFolderSection(
+    markedReadMangas: List<MangaEntity>,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onMangaClick: (MangaModel) -> Unit,
+    onRestoreMarkedRead: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("read_hidden_folder_card"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("read_hidden_folder_toggle"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+                            RoundedCornerShape(10.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.FolderOpen else Icons.Default.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Já lidos (${markedReadMangas.size})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (markedReadMangas.isEmpty()) "Nenhuma obra oculta"
+                        else "Ocultos das pesquisas e da tela inicial",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Fechar pasta Já lidos" else "Abrir pasta Já lidos",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (markedReadMangas.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Toque no ícone de livro em uma obra para marcá-la como já lida e ocultá-la. Ela ficará salva aqui para você reativar quando quiser.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        markedReadMangas.forEach { entity ->
+                            val model = MangaModel(
+                                url = entity.url,
+                                id = entity.id,
+                                title = entity.title,
+                                coverUrl = entity.coverUrl,
+                                description = entity.description,
+                                genres = if (entity.genres.isBlank()) emptyList() else entity.genres.split(","),
+                                isNsfw = entity.isNsfw,
+                                sourceId = entity.sourceId,
+                                status = entity.status,
+                                originalLanguage = entity.originalLanguage,
+                                year = entity.year
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onMangaClick(model) }
+                                    .testTag("read_hidden_item_${entity.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = entity.coverUrl,
+                                        contentDescription = entity.title,
+                                        modifier = Modifier
+                                            .size(width = 40.dp, height = 56.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entity.title,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = entity.sourceId.uppercase(),
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    TextButton(
+                                        onClick = { onRestoreMarkedRead(entity.url) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("restore_read_manga_${entity.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Restore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Reativar", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
                     }

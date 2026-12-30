@@ -26,9 +26,11 @@ class CatalogMetadataPersistenceTest {
         val sqlite = SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE)
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN originalLanguage")
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN status")
+        sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN isMarkedRead")
+        sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN markedReadAt")
         sqlite.version = 10
         sqlite.close()
-        db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_10_11).build()
+        db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12).build()
         try {
             val old = db.mangaDao().getMangaByUrlSync("work")!!
             assertTrue(old.isFavorite)

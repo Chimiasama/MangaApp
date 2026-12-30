@@ -237,7 +237,9 @@ class MangaRepository(
                 addedTimestamp = existing?.addedTimestamp ?: System.currentTimeMillis(),
                 year = manga.year ?: existing?.year,
                 originalLanguage = manga.originalLanguage.ifBlank { existing?.originalLanguage.orEmpty() },
-                status = manga.status.takeUnless { it.equals("Unknown", true) || it.isBlank() } ?: existing?.status ?: "Unknown"
+                status = manga.status.takeUnless { it.equals("Unknown", true) || it.isBlank() } ?: existing?.status ?: "Unknown",
+                isMarkedRead = existing?.isMarkedRead ?: false,
+                markedReadAt = existing?.markedReadAt ?: 0L
             )
             mangaDao.cacheMangaPreservingFavorite(entity)
         }
@@ -774,7 +776,9 @@ class MangaRepository(
             status = manga.status.takeUnless { it.isBlank() || it.equals("Unknown", true) } ?: existing?.status ?: "Unknown",
             originalLanguage = manga.originalLanguage.ifBlank { existing?.originalLanguage.orEmpty() },
             year = manga.year ?: existing?.year,
-            isNsfw = manga.isNsfw
+            isNsfw = manga.isNsfw,
+            isMarkedRead = existing?.isMarkedRead ?: false,
+            markedReadAt = existing?.markedReadAt ?: 0L
         )
         mangaDao.insertManga(entity)
         appContext?.let { com.example.data.updates.FavoriteUpdateWork.onOpen(it) }
@@ -786,6 +790,42 @@ class MangaRepository(
             com.example.data.updates.FavoriteUpdatesStore(it).clear(url, remove = true)
             com.example.data.updates.FavoriteUpdateNotifications.dismiss(it, url)
         }
+    }
+
+    val markedReadMangas: Flow<List<MangaEntity>> = mangaDao.getMarkedReadMangas()
+
+    fun isMarkedRead(url: String): Flow<Boolean> =
+        mangaDao.getMangaByUrl(url).map { it?.isMarkedRead == true }
+
+    suspend fun markMangaRead(manga: MangaModel) {
+        val now = System.currentTimeMillis()
+        val existing = mangaDao.getMangaByUrlSync(manga.url)
+        if (existing != null) {
+            mangaDao.updateMarkedReadStatus(manga.url, true, now)
+        } else {
+            val entity = MangaEntity(
+                url = manga.url,
+                id = manga.id,
+                title = manga.title,
+                coverUrl = manga.coverUrl,
+                description = manga.description,
+                sourceId = manga.sourceId,
+                genres = manga.genres.joinToString(","),
+                isFavorite = false,
+                status = manga.status.ifBlank { "Unknown" },
+                originalLanguage = manga.originalLanguage,
+                year = manga.year,
+                isNsfw = manga.isNsfw,
+                addedTimestamp = now,
+                isMarkedRead = true,
+                markedReadAt = now
+            )
+            mangaDao.insertManga(entity)
+        }
+    }
+
+    suspend fun unmarkMangaRead(url: String) {
+        mangaDao.updateMarkedReadStatus(url, false, 0L)
     }
 
     fun getReadChapterIds(mangaUrl: String, sourceId: String): Flow<List<String>> =

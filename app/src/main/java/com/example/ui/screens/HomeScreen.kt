@@ -38,7 +38,9 @@ fun HomeScreen(
     onContinue: (MangaModel) -> Unit = onMangaClick,
     onQuickFiltersChanged: (HomeQuickFilters) -> Unit = {},
     progressByUrl: Map<String, com.example.data.local.ProgressEntity> = emptyMap(),
-    favoriteUpdateCounts: Map<String, Int> = emptyMap()
+    favoriteUpdateCounts: Map<String, Int> = emptyMap(),
+    markedReadUrls: Set<String> = emptySet(),
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null
 ) {
     val filters = state.quickFilters
     var dimension by rememberSaveable { mutableStateOf("source") }
@@ -116,7 +118,10 @@ fun HomeScreen(
         }
 
         PullToRefreshBox(isRefreshing = state.isLoading, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
-            val visibleSections = state.sections
+            val visibleSections = state.sections.mapNotNull { section ->
+                if (markedReadUrls.isEmpty()) section
+                else section.copy(items = section.items.filterNot { it.url in markedReadUrls }).takeIf { it.items.isNotEmpty() }
+            }
             LazyColumn(Modifier.fillMaxSize().testTag("home_carousels_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (state.error != null) item {
                     TextButton(onClick = onRefresh) { Text("Não foi possível atualizar as seções. Tentar novamente") }
@@ -159,6 +164,8 @@ fun HomeScreen(
                                     onClick = { if (section.isContinueReading) onContinue(manga) else onMangaClick(manga) },
                                     isFavorite = manga.url in favorites,
                                     onFavoriteToggle = { onFavoriteToggle(manga) },
+                                    isMarkedRead = manga.url in markedReadUrls,
+                                    onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
                                     badgeText = if (newCount > 0) "+$newCount" else null,
                                     subtitle = subtitle,
                                     progressFraction = progressFraction,

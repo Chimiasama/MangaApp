@@ -62,9 +62,11 @@ class CatalogYearTest {
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN year")
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN originalLanguage")
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN status")
+        sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN isMarkedRead")
+        sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN markedReadAt")
         sqlite.version = 9
         sqlite.close()
-        db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11).build()
+        db = Room.databaseBuilder(context, AppDatabase::class.java, name).addMigrations(AppDatabase.MIGRATION_9_10, AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12).build()
         try {
             val manga = db.mangaDao().getMangaByUrlSync("work")!!
             assertNull(manga.year)

@@ -49,6 +49,8 @@ class MangaRepositoryTest {
         override fun getContinueReadingMangas(): Flow<List<MangaEntity>> = flowOf(emptyList())
         override fun getFavoriteMangas(): Flow<List<MangaEntity>> = flowOf(emptyList())
         override suspend fun getAllFavoritesSync(): List<MangaEntity> = emptyList()
+        override fun getMarkedReadMangas(): Flow<List<MangaEntity>> = flowOf(emptyList())
+        override suspend fun getAllMarkedReadSync(): List<MangaEntity> = emptyList()
         override fun getMangaByUrl(url: String): Flow<MangaEntity?> = flowOf(null)
         override suspend fun getMangaByUrlSync(url: String): MangaEntity? = null
         override suspend fun getAllCachedMangasSync(): List<MangaEntity> = emptyList()
@@ -56,6 +58,7 @@ class MangaRepositoryTest {
         override suspend fun insertManga(manga: MangaEntity) {}
         override suspend fun deleteFavoriteByUrl(url: String) {}
         override suspend fun updateFavoriteStatus(url: String, isFavorite: Boolean) {}
+        override suspend fun updateMarkedReadStatus(url: String, isMarkedRead: Boolean, markedReadAt: Long) {}
     }
 
     class FakeProgressDao : ProgressDao {
@@ -149,18 +152,18 @@ class MangaRepositoryTest {
 
         // Secondary source provides older chapters 1..113 in English fallback
         val secondarySource = object : MangaSource {
-            override val id: String = "comick"
-            override val name: String = "Comick Source"
-            override val baseUrl: String = "https://comick.app"
+            override val id: String = "secondary"
+            override val name: String = "Secondary Source"
+            override val baseUrl: String = "https://secondary.example"
             override val isNsfw: Boolean = false
             override val lang: String = "pt-br / en"
 
             override suspend fun getPopularManga(): List<MangaModel> = emptyList()
             override suspend fun searchManga(query: String): List<MangaModel> = emptyList()
             override suspend fun searchManga(query: String, language: String): List<MangaModel> {
-                return listOf(MangaModel(url = "https://comick.app/comic/my-manga", id = "cm-1", title = query, coverUrl = "", description = "", sourceId = id))
+                return listOf(MangaModel(url = "https://secondary.example/comic/my-manga", id = "sec-1", title = query, coverUrl = "", description = "", sourceId = id))
             }
-            override suspend fun getMangaDetails(mangaUrl: String): MangaModel = MangaModel(url = mangaUrl, id = "cm-1", title = "My Manga", coverUrl = "", description = "", sourceId = id)
+            override suspend fun getMangaDetails(mangaUrl: String): MangaModel = MangaModel(url = mangaUrl, id = "sec-1", title = "My Manga", coverUrl = "", description = "", sourceId = id)
             override suspend fun getChapters(mangaUrl: String): List<ChapterModel> = getChapters(mangaUrl, "pt-br")
             override suspend fun getChapters(mangaUrl: String, language: String): List<ChapterModel> {
                 return if (language == "en") {

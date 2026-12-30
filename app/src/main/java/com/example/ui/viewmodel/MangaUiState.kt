@@ -69,6 +69,7 @@ data class MangaDetailUiState(
     val chapters: List<ChapterModel> = emptyList(),
     val isLoading: Boolean = false,
     val isFavorite: Boolean = false,
+    val isMarkedRead: Boolean = false,
     val readingProgress: ProgressEntity? = null,
     val malRecommendations: List<MalRecommendationItem> = emptyList(),
     val readChapterIds: Set<String> = emptySet(),
