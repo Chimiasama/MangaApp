@@ -12,7 +12,7 @@ data class HomeSection(
     val id: String = java.util.UUID.randomUUID().toString(),
     val title: String = "Nova seção",
     val type: HomeSectionType = HomeSectionType.CATALOG,
-    val filters: BrowseFilterRequest = BrowseFilterRequest("", "all", "pt-br", "all", CatalogFilters()),
+    val filters: BrowseFilterRequest = BrowseFilterRequest("", "mangadex", "pt-br", "all", CatalogFilters()),
     val sort: HomeSort = HomeSort.POPULAR,
     val itemCount: Int = 20,
     val active: Boolean = true,

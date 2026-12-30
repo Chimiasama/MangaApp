@@ -219,6 +219,50 @@ class MangaRepository(
         return sourceRegistry.values.filter { !it.isNsfw }
     }
 
+    private fun resolveSourcesForQuery(sourceId: String?, language: String): List<MangaSource> {
+        if (!sourceId.isNullOrBlank() && sourceId != "all") {
+            return listOfNotNull(sourceRegistry[sourceId])
+        }
+        val available = getAvailableSources()
+        if (language.isBlank() || language == "all") return available
+        return available.filter { it.supportsLanguage(language) }
+    }
+
+    suspend fun getCachedHomeItems(
+        sourceId: String?,
+        filters: com.example.source.CatalogFilters = com.example.source.CatalogFilters(),
+        yearRange: String = "all"
+    ): List<MangaModel> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
+        val cachedEntities = if (!sourceId.isNullOrBlank() && sourceId != "all") {
+            mangaDao.getCachedMangasBySourceSync(sourceId)
+        } else {
+            mangaDao.getAllCachedMangasSync()
+        }
+        cachedEntities.filter { entity ->
+            !MangaDexSource.isLegacyStarterRecord(entity.sourceId, entity.coverUrl, entity.originalLanguage, entity.status) &&
+                !entity.isNsfw &&
+                entity.genres.split(",").none { g -> adultTags.contains(g.trim().lowercase()) }
+        }.map { entity ->
+            MangaModel(
+                url = entity.url,
+                id = entity.id,
+                title = entity.title,
+                coverUrl = entity.coverUrl,
+                description = entity.description,
+                genres = if (entity.genres.isBlank()) emptyList() else entity.genres.split(",").map { it.trim() }.filter { it.isNotBlank() },
+                sourceId = entity.sourceId,
+                year = entity.year,
+                originalLanguage = entity.originalLanguage,
+                status = entity.status,
+                isNsfw = entity.isNsfw
+            )
+        }.filter { manga ->
+            (!filters.isActive || filters.matches(manga)) &&
+                com.example.ui.viewmodel.matchesYearRange(manga.year, yearRange, manga.description)
+        }
+    }
+
     fun getSourceById(id: String): MangaSource? = sourceRegistry[id]
 
     private suspend fun cacheMangaToDb(mangaList: List<MangaModel>) {
@@ -253,23 +297,41 @@ class MangaRepository(
 
     suspend fun loadCatalog(query: String, sourceId: String?, language: String, yearRange: String,
         filters: com.example.source.CatalogFilters = com.example.source.CatalogFilters(),
-        allowCachedFallback: Boolean = true): com.example.source.CatalogLoadResult {
+        allowCachedFallback: Boolean = true,
+        fastHome: Boolean = false,
+        perSourceTimeoutMs: Long = if (fastHome) 8_000L else 0L): com.example.source.CatalogLoadResult {
         if (!filters.isActive && (yearRange.isBlank() || yearRange == "all")) {
-            val items = if (query.isBlank()) getPopularManga(sourceId, language, allowCachedFallback) else searchManga(query, sourceId, language, allowCachedFallback)
+            val items = if (query.isBlank()) getPopularManga(sourceId, language, allowCachedFallback, perSourceTimeoutMs)
+                else searchManga(query, sourceId, language, allowCachedFallback)
             return com.example.source.CatalogLoadResult(items)
         }
-        val sources = (if (sourceId.isNullOrBlank() || sourceId == "all") getAvailableSources()
-            else listOfNotNull(sourceRegistry[sourceId]))
+        val sources = resolveSourcesForQuery(sourceId, language)
         val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
         fun allowed(manga: MangaModel) = !manga.isNsfw && manga.genres.none { adultTags.contains(it.trim().lowercase()) }
         val responses = kotlinx.coroutines.coroutineScope {
             sources.map { source ->
                 async {
                     try {
-                        Result.success(if (filters.isActive) source.getFilteredCatalog(query, language, yearRange, filters)
-                            else source.getCatalogManga(query, language, yearRange))
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (error: Exception) { Result.failure<List<MangaModel>>(error) }
+                        val fetch: suspend () -> List<MangaModel> = {
+                            if (filters.isActive && (!fastHome || source.supportsNativeCatalogFiltering)) {
+                                source.getFilteredCatalog(query, language, yearRange, filters)
+                            } else {
+                                source.getCatalogManga(query, language, yearRange)
+                            }
+                        }
+                        val items = if (perSourceTimeoutMs > 0L) {
+                            kotlinx.coroutines.withTimeout(perSourceTimeoutMs) { fetch() }
+                        } else {
+                            fetch()
+                        }
+                        Result.success(items)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                            Result.failure<List<MangaModel>>(cancelled)
+                        } else {
+                            throw cancelled
+                        }
+                    } catch (error: Exception) { Result.failure<List<MangaModel>>(error) }
                 }
             }.awaitAll()
         }
@@ -315,8 +377,7 @@ class MangaRepository(
         if (cappedLimit <= 50) {
             return loadCatalog(query, sourceId, language, yearRange, filters, allowCachedFallback)
         }
-        val sources = (if (sourceId.isNullOrBlank() || sourceId == "all") getAvailableSources()
-            else listOfNotNull(sourceRegistry[sourceId]))
+        val sources = resolveSourcesForQuery(sourceId, language)
         val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
         fun allowed(manga: MangaModel) = !manga.isNsfw && manga.genres.none { adultTags.contains(it.trim().lowercase()) }
         val perSourceTarget = cappedLimit
@@ -370,13 +431,10 @@ class MangaRepository(
     suspend fun getPopularManga(
         sourceId: String?,
         language: String = "pt-br",
-        allowCachedFallback: Boolean = true
+        allowCachedFallback: Boolean = true,
+        perSourceTimeoutMs: Long = 0L
     ): List<MangaModel> {
-        val sourcesToFetch = if (!sourceId.isNullOrEmpty() && sourceId != "all") {
-            listOfNotNull(sourceRegistry[sourceId])
-        } else {
-            getAvailableSources()
-        }
+        val sourcesToFetch = resolveSourcesForQuery(sourceId, language)
 
         val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
 
@@ -384,11 +442,21 @@ class MangaRepository(
             sourcesToFetch.map { src ->
                 async {
                     try {
-                        Result.success(src.getPopularManga(language).filter { manga ->
+                        val list = if (perSourceTimeoutMs > 0L) {
+                            kotlinx.coroutines.withTimeout(perSourceTimeoutMs) { src.getPopularManga(language) }
+                        } else {
+                            src.getPopularManga(language)
+                        }
+                        Result.success(list.filter { manga ->
                             !manga.isNsfw && manga.genres.none { g -> adultTags.contains(g.trim().lowercase()) }
                         })
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                    catch (error: Exception) { Result.failure<List<MangaModel>>(error) }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                            Result.failure<List<MangaModel>>(cancelled)
+                        } else {
+                            throw cancelled
+                        }
+                    } catch (error: Exception) { Result.failure<List<MangaModel>>(error) }
                 }
             }.awaitAll()
         }

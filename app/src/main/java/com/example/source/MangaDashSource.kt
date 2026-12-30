@@ -31,6 +31,7 @@ class MangaDashSource(
     override val name = "MangaDash"
     override val baseUrl = "https://mangadash.net"
     override val supportedLanguages = setOf("pt-br")
+    override val supportsNativeCatalogFiltering = true
     override val lang get() = supportedLanguages.first()
     override val isNsfw = false
     override val canAggregateChapters = false

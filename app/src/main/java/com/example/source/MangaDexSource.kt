@@ -28,6 +28,7 @@ class MangaDexSource(
 ) : MangaSource {
 
     override val supportsAuthorRecommendations = true
+    override val supportsNativeCatalogFiltering = true
     override val id: String = "mangadex"
     override val name: String = "MangaDex (API Oficial)"
     override val baseUrl: String = "https://api.mangadex.org"

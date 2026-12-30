@@ -25,6 +25,9 @@ interface MangaSource {
     suspend fun getCatalogManga(query: String, language: String, yearRange: String): List<MangaModel> =
         if (query.isBlank()) getPopularManga(language) else searchManga(query, language)
 
+    /** True when the source filters server-side without firing N+1 detail requests per title. */
+    val supportsNativeCatalogFiltering: Boolean get() = false
+
     /** Sources without a catalog API can enrich missing classification from their detail pages. */
     suspend fun getFilteredCatalog(query: String, language: String, yearRange: String, filters: CatalogFilters): List<MangaModel> {
         val candidates = getCatalogManga(query, language, yearRange)

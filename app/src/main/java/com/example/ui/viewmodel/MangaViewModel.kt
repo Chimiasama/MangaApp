@@ -307,27 +307,77 @@ class MangaViewModel(
         homeCatalogSections = emptyList()
         homeSectionLoadingMore.clear()
         homeSectionExhausted.clear()
-        publishHome(loading = true)
-        val pools = mutableMapOf<HomePoolKey, List<MangaModel>>()
-        var failure: String? = null
-        for (section in configurations.filter { it.active && it.type == HomeSectionType.CATALOG }.sortedBy { it.position }) {
-            try {
+
+        val activeSections = configurations
+            .filter { it.active && it.type == HomeSectionType.CATALOG }
+            .sortedBy { it.position }
+
+        fun buildSections(pools: Map<HomePoolKey, List<MangaModel>>): List<GenreCarouselSection> =
+            activeSections.mapNotNull { section ->
                 val filter = quick.catalogRequest(section.filters)
                 val key = HomePoolKey(filter.sourceId, filter.language, filter.yearRange, filter.filters)
-                val catalog = if (key in pools) null else repository.loadCatalog("", filter.sourceId, filter.language, filter.yearRange, filter.filters,
-                    allowCachedFallback = !quick.isActive || quick.language == "all")
-                if (catalog?.warning != null) failure = "Não foi possível atualizar todas as seções."
-                val candidates = pools[key] ?: catalog!!.items.also { pools[key] = it }
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                val candidates = pools[key] ?: return@mapNotNull null
                 val items = sortHomeItems(candidates.filter {
                     filter.filters.matches(it) && (quick.sourceId == "all" || it.sourceId == quick.sourceId) &&
                         matchesYearRange(it.year, filter.yearRange, it.description)
                 }, section.sort)
-                homeCatalogSections = homeCatalogSections + GenreCarouselSection(section.id, section.title, "all", items)
-                publishHome(loading = true, error = failure)
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { failure = "Não foi possível atualizar todas as seções." }
+                GenreCarouselSection(section.id, section.title, "all", items)
+            }
+
+        val sectionsByKey = activeSections.groupBy { section ->
+            val filter = quick.catalogRequest(section.filters)
+            HomePoolKey(filter.sourceId, filter.language, filter.yearRange, filter.filters)
         }
+
+        val pools = mutableMapOf<HomePoolKey, List<MangaModel>>()
+
+        // 1. Show cached manga immediately on startup when no explicit quick filter is active.
+        if (!quick.isActive && sectionsByKey.isNotEmpty()) {
+            sectionsByKey.keys.forEach { key ->
+                val cached = runCatching {
+                    repository.getCachedHomeItems(key.sourceId, key.filters, key.yearRange)
+                }.getOrDefault(emptyList())
+                if (cached.isNotEmpty()) {
+                    pools[key] = cached
+                }
+            }
+            homeCatalogSections = buildSections(pools)
+        }
+        publishHome(loading = true)
+
+        // 2. Refresh all distinct pools in parallel and publish each section the moment it finishes.
+        var failure: String? = null
+        kotlinx.coroutines.coroutineScope {
+            sectionsByKey.keys.forEach { key ->
+                launch {
+                    try {
+                        val timeoutMs = if (key.sourceId == "mangadex") 10_000L else 8_000L
+                        val catalog = repository.loadCatalog(
+                            query = "",
+                            sourceId = key.sourceId,
+                            language = key.language,
+                            yearRange = key.yearRange,
+                            filters = key.filters,
+                            allowCachedFallback = !quick.isActive || quick.language == "all",
+                            fastHome = !quick.isActive,
+                            perSourceTimeoutMs = timeoutMs
+                        )
+                        if (catalog.warning != null) failure = "Não foi possível atualizar todas as seções."
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        if (catalog.items.isNotEmpty() || quick.isActive || key !in pools) {
+                            pools[key] = catalog.items
+                        }
+                        homeCatalogSections = buildSections(pools)
+                        publishHome(loading = true, error = failure)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        failure = "Não foi possível atualizar todas as seções."
+                    }
+                }
+            }
+        }
+        homeCatalogSections = buildSections(pools)
         publishHome(error = failure)
     }
 
