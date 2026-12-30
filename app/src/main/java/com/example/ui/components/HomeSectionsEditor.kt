@@ -107,7 +107,7 @@ fun HomeSectionsEditor(sections: List<HomeSection>, sources: List<MangaSource>, 
                             FilterChip(draft.sort == sort, { draft = draft.copy(sort = sort) }, label = { Text(sort.label) })
                         }
                         if (draft.sort == HomeSort.RATING) Text("Sem notas fornecidas pela fonte, mantém a ordem do catálogo.", style = MaterialTheme.typography.bodySmall)
-                        SearchFilterControls(draft.filters, sources) { draft = draft.copy(filters = it) }
+                        SearchFilterControls(draft.filters, sources, showSourceAndLanguage = false) { draft = draft.copy(filters = it) }
                     } else Text("Esta seção usa seu histórico de leitura.", style = MaterialTheme.typography.bodySmall)
                 }
             }, confirmButton = {

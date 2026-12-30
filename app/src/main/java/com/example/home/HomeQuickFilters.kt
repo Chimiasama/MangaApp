@@ -21,9 +21,9 @@ data class HomeQuickFilters(
     val isActive get() = sourceId != "all" || language != "all" || classifications.isActive
 
     fun catalogRequest(section: BrowseFilterRequest): BrowseFilterRequest = section.copy(
-        sourceId = if (isActive) sourceId else section.sourceId,
-        language = if (isActive) language else section.language,
-        filters = if (isActive) classifications else section.filters
+        sourceId = if (sourceId != "all") sourceId else section.sourceId,
+        language = if (language != "all") language else section.language,
+        filters = if (classifications.isActive) classifications else section.filters
     )
 
     fun matches(manga: MangaModel): Boolean =

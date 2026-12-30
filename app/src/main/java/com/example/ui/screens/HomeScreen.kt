@@ -55,20 +55,9 @@ fun HomeScreen(
     onNotInterestedToggle: ((MangaModel) -> Unit)? = null
 ) {
     val filters = state.quickFilters
-    var dimension by rememberSaveable { mutableStateOf("source") }
-    var showDimensions by rememberSaveable { mutableStateOf(false) }
     var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
-    val sourceScroll = rememberLazyListState()
-    val languageScroll = rememberLazyListState()
-    val genreScroll = rememberLazyListState()
     val quickSources = listOf("all" to "Todas") + availableSources.filter { !it.isNsfw }.map { it.id to it.name }
     val quickLanguages = listOf("all" to "Todos") + com.example.ui.components.searchLanguages.filter { it.first != "all" }
-    val quickTags = listOf("all" to "Todos", "genre:romance" to "Romance", "theme:ninja" to "Ninja",
-        "genre:action" to "Ação", "genre:adventure" to "Aventura", "genre:comedy" to "Comédia",
-        "public:shounen" to "Shounen", "genre:drama" to "Drama")
-    val dimensions = listOf("source" to "Fonte", "lang" to "Idioma", "genre" to "Gênero")
-    val options = when (dimension) { "lang" -> quickLanguages; "genre" -> quickTags; else -> quickSources }
-    val selectedValue = when (dimension) { "lang" -> filters.language; "genre" -> filters.genreId ?: "all"; else -> filters.sourceId }
     val hasActiveFilter = filters.isActive
     val advancedCount = filters.classifications.activeCount
     fun clearFilters() = onQuickFiltersChanged(HomeQuickFilters())
@@ -162,33 +151,82 @@ fun HomeScreen(
             }
         }
 
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box {
-                OutlinedButton(onClick = { showDimensions = true }, modifier = Modifier.testTag("home_filter_dimension"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(dimensions.first { it.first == dimension }.second, style = MaterialTheme.typography.bodySmall)
+        val selectedSourceLabel = quickSources.firstOrNull { it.first == filters.sourceId }?.second ?: "Todas"
+        val selectedLangLabel = quickLanguages.firstOrNull { it.first == filters.language }?.second ?: "Todos"
+        var showSourceMenu by rememberSaveable { mutableStateOf(false) }
+        var showLangMenu by rememberSaveable { mutableStateOf(false) }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { showSourceMenu = true },
+                    modifier = Modifier.fillMaxWidth().testTag("home_source_dropdown"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        "Fonte: $selectedSourceLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-                DropdownMenu(expanded = showDimensions, onDismissRequest = { showDimensions = false }) {
-                    dimensions.forEach { (id, label) ->
-                        DropdownMenuItem(text = { Text(label) }, modifier = Modifier.testTag("home_filter_category_$id"),
-                            onClick = { dimension = id; showDimensions = false })
+                DropdownMenu(expanded = showSourceMenu, onDismissRequest = { showSourceMenu = false }) {
+                    quickSources.forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = {
+                                Checkbox(
+                                    checked = filters.sourceId == id,
+                                    onCheckedChange = null
+                                )
+                            },
+                            modifier = Modifier.testTag("home_filter_source_$id"),
+                            onClick = {
+                                onQuickFiltersChanged(filters.copy(sourceId = id))
+                                showSourceMenu = false
+                            }
+                        )
                     }
                 }
             }
-            LazyRow(modifier = Modifier.weight(1f).testTag("home_filter_options"),
-                state = when (dimension) { "lang" -> languageScroll; "genre" -> genreScroll; else -> sourceScroll },
-                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                items(options, key = { it.first }) { (id, label) ->
-                    FilterChip(selected = selectedValue == id, onClick = {
-                        onQuickFiltersChanged(when (dimension) {
-                            "lang" -> filters.copy(language = id)
-                            "genre" -> filters.copy(genreId = id.takeUnless { it == "all" })
-                            else -> filters.copy(sourceId = id)
-                        })
-                    }, label = { Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1) },
-                        modifier = Modifier.testTag("home_filter_${dimension}_$id"))
+            Box(modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = { showLangMenu = true },
+                    modifier = Modifier.fillMaxWidth().testTag("home_lang_dropdown"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        "Idioma: $selectedLangLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = showLangMenu, onDismissRequest = { showLangMenu = false }) {
+                    quickLanguages.forEach { (code, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = {
+                                Checkbox(
+                                    checked = filters.language == code,
+                                    onCheckedChange = null
+                                )
+                            },
+                            modifier = Modifier.testTag("home_filter_lang_$code"),
+                            onClick = {
+                                onQuickFiltersChanged(filters.copy(language = code))
+                                showLangMenu = false
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -245,7 +283,7 @@ fun HomeScreen(
                     add("− " + activeExcluded.joinToString(", ") { it.label })
                 }.joinToString(" · ")
             }
-            Text("Fonte: $source · Idioma: $language · Gênero: $genreLabel",
+            Text("Fonte: $source · Idioma: $language",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag("home_filters_summary"),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)

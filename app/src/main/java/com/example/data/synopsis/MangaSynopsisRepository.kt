@@ -18,7 +18,8 @@ class MangaSynopsisRepository(
     private val translator: SynopsisTranslator,
     private val cache: SynopsisCache,
     private val details: suspend (MangaModel) -> MangaModel,
-    private val sourceName: (String) -> String = { "Fonte da obra" }
+    private val sourceName: (String) -> String = { "Fonte da obra" },
+    private val externalSynopsisLookup: suspend (MangaModel) -> Pair<String, String>? = ::fetchExternalSynopsis
 ) {
     private val lock = Mutex()
 
@@ -49,6 +50,20 @@ class MangaSynopsisRepository(
                 currentCoroutineContext().ensureActive()
                 return@withLock PortugueseSynopsis(result.text, "MyAnimeList", result.translated, candidate!!.malId)
                     .also { save(key, it); save("mal:${candidate.malId}", it) }
+            }
+        }
+        // Fallback to AniList & Kitsu (fast public metadata APIs unaffected by Cloudflare on HTML sources like MangaDash).
+        val externalSynopsis = optional { withTimeoutOrNull(8_000) { externalSynopsisLookup(enriched) } }
+        if (externalSynopsis != null) {
+            val (extText, extSource) = externalSynopsis
+            val result = optional {
+                try { translator.toPortuguese(extText, "en") }
+                catch (missing: TranslationModelRequiredException) { missingModel = missing; null }
+            }
+            if (result != null) {
+                currentCoroutineContext().ensureActive()
+                return@withLock PortugueseSynopsis(result.text, extSource, result.translated)
+                    .also { save(key, it) }
             }
         }
         if (cleanSynopsis(enriched.description).isBlank()) enriched = optional { details(enriched) } ?: enriched
@@ -99,3 +114,93 @@ internal fun cleanSynopsis(raw: String): String {
     if (text.length > 40_000) throw IOException("A sinopse é longa demais para a prévia.")
     return text
 }
+
+private val synopsisHttpClient by lazy {
+    okhttp3.OkHttpClient.Builder()
+        .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(7, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+}
+
+internal suspend fun fetchExternalSynopsis(manga: MangaModel): Pair<String, String>? =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val queries = (listOf(manga.title) + manga.alternativeTitles)
+            .map(::cleanSynopsisTitle)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(3)
+        val allowedKeys = (listOf(manga.title) + manga.alternativeTitles)
+            .map(::synopsisTitleKey)
+            .filter { it.isNotBlank() }
+            .toSet()
+
+        // 1. Try AniList GraphQL (fast, rich descriptions, no Cloudflare block).
+        for (query in queries) {
+            val aniList = runCatching { fetchAniListSynopsis(query, allowedKeys) }.getOrNull()
+            if (aniList != null) return@withContext aniList to "AniList"
+        }
+
+        // 2. Fallback to Kitsu JSON:API.
+        for (query in queries) {
+            val kitsu = runCatching {
+                val response = com.example.data.network.RetrofitClient.kitsuApiService.searchManga(query, limit = 3)
+                response.data.orEmpty().firstNotNullOfOrNull { item ->
+                    val attrs = item.attributes ?: return@firstNotNullOfOrNull null
+                    val titles = buildList {
+                        attrs.canonicalTitle?.let(::add)
+                        attrs.titles?.values?.let(::addAll)
+                        attrs.abbreviatedTitles?.let(::addAll)
+                    }
+                    if (titles.none { synopsisTitleKey(it) in allowedKeys }) return@firstNotNullOfOrNull null
+                    attrs.synopsis?.let(::cleanSynopsis)?.takeIf { it.isNotBlank() }
+                }
+            }.getOrNull()
+            if (kitsu != null) return@withContext kitsu to "Kitsu"
+        }
+        null
+    }
+
+private fun fetchAniListSynopsis(query: String, allowedKeys: Set<String>): String? {
+    val payload = org.json.JSONObject()
+        .put(
+            "query",
+            "query(\$s:String){Page(perPage:3){media(search:\$s,type:MANGA){title{romaji english native} synonyms description(asHtml:false)}}}"
+        )
+        .put("variables", org.json.JSONObject().put("s", query))
+        .toString()
+    val mediaType = "application/json".toMediaTypeOrNull() ?: return null
+    val request = okhttp3.Request.Builder()
+        .url("https://graphql.anilist.co")
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json")
+        .post(okhttp3.RequestBody.Companion.run { payload.toRequestBody(mediaType) })
+        .build()
+    return synopsisHttpClient.newCall(request).execute().use { response ->
+        if (!response.isSuccessful) return@use null
+        val media = org.json.JSONObject(response.body?.string().orEmpty())
+            .optJSONObject("data")
+            ?.optJSONObject("Page")
+            ?.optJSONArray("media")
+            ?: return@use null
+        for (i in 0 until media.length()) {
+            val item = media.optJSONObject(i) ?: continue
+            val titleObj = item.optJSONObject("title")
+            val titles = buildList {
+                titleObj?.optString("romaji")?.let(::add)
+                titleObj?.optString("english")?.let(::add)
+                titleObj?.optString("native")?.let(::add)
+                val syn = item.optJSONArray("synonyms")
+                if (syn != null) for (j in 0 until syn.length()) syn.optString(j)?.let(::add)
+            }
+            if (titles.none { synopsisTitleKey(it) in allowedKeys }) continue
+            val desc = item.optString("description").let(::cleanSynopsis)
+            if (desc.isNotBlank()) return@use desc
+        }
+        null
+    }
+}
+
+private fun String.toMediaTypeOrNull(): okhttp3.MediaType? =
+    runCatching { okhttp3.MediaType.Companion.run { this@toMediaTypeOrNull.toMediaType() } }.getOrNull()
+

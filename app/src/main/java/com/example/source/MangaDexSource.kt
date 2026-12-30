@@ -11,6 +11,7 @@ import com.example.data.mapping.toManga
 import com.example.data.mapping.toMangaModel
 import com.example.data.network.MangaDexApiService
 import com.example.data.network.RetrofitClient
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -117,7 +118,46 @@ class MangaDexSource(
             if (result.isEmpty()) throw error
             throw SourceCatalogPartialException(result.distinctBy { it.url }, error)
         }
-        result.distinctBy { it.url }
+        val distinct = result.distinctBy { it.url }
+        if ("status:completed" in filters.included && "format:oneshot" !in filters.included) {
+            filterCompletedStubs(distinct, language)
+        } else {
+            distinct
+        }
+    }
+
+    private val feedTotalCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private suspend fun filterCompletedStubs(items: List<MangaModel>, language: String): List<MangaModel> {
+        val languages = when (language) {
+            "pt-br" -> listOf("pt-br", "pt")
+            "es" -> listOf("es-la", "es")
+            "all", "" -> null
+            else -> listOf(language)
+        }
+        val toCheck = items.take(30)
+        val excludedUrls = mutableSetOf<String>()
+        for (chunk in toCheck.chunked(5)) {
+            kotlinx.coroutines.coroutineScope {
+                chunk.map { manga ->
+                    async {
+                        val cacheKey = "${manga.id}|$language"
+                        val total = feedTotalCache[cacheKey] ?: runCatching {
+                            kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                                apiService.getChapterFeed(
+                                    mangaId = manga.id,
+                                    limit = 1,
+                                    offset = 0,
+                                    translatedLanguages = languages
+                                ).total
+                            }
+                        }.getOrNull()?.also { feedTotalCache[cacheKey] = it }
+                        if (total != null && total <= 1) manga.url else null
+                    }
+                }.mapNotNull { it.await() }.let(excludedUrls::addAll)
+            }
+        }
+        return if (excludedUrls.isEmpty()) items else items.filterNot { it.url in excludedUrls }
     }
 
     override suspend fun getCatalogManga(query: String, language: String, yearRange: String): List<MangaModel> = withContext(Dispatchers.IO) {

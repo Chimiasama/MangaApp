@@ -69,14 +69,16 @@ class HomeQuickFiltersViewModelTest {
             assertEquals(filters, state.quickFilters)
             assertEquals(listOf("target"), state.sections.flatMap { it.items }.map { it.id })
             assertEquals(listOf("en" to CatalogFilters(included = setOf("genre:romance"))), requests)
-            // The Room cache now contains books; a successful empty English query must not reuse them.
+            // Clearing quick genre preserves each carousel's own configured filters (e.g. Shounen)
+            // while sections without matching results stay empty (no Room cache leak).
             vm.updateHomeQuickFilters(filters.copy(genreId = null))
             main.scheduler.advanceTimeBy(300)
             main.scheduler.runCurrent()
-            val empty = withTimeout(10_000) { vm.homeUiState.first { !it.isLoading } }
-            assertEquals(filters.copy(genreId = null), empty.quickFilters)
-            assertTrue(empty.sections.isEmpty())
-            assertNull(empty.error)
+            val refreshed = withTimeout(10_000) { vm.homeUiState.first { !it.isLoading } }
+            assertEquals(filters.copy(genreId = null), refreshed.quickFilters)
+            assertEquals(listOf("shounen"), refreshed.sections.map { it.id })
+            assertEquals(listOf("target"), refreshed.sections.single().items.map { it.id })
+            assertNull(refreshed.error)
         } finally {
             store.clear()
             db.close()

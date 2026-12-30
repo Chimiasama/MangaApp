@@ -39,7 +39,7 @@ class HomeQuickFiltersScreenTest {
         override suspend fun getPages(chapterUrl: String) = emptyList<String>()
     }
 
-    @Test fun `one options carousel preserves all three choices when switching categories`() {
+    @Test fun `independent source and language dropdowns preserve each other`() {
         var state by mutableStateOf(HomeUiState(isLoading = false))
         var changes = 0
         compose.setContent {
@@ -49,23 +49,20 @@ class HomeQuickFiltersScreenTest {
                 onMangaClick = {}, onFavoriteToggle = {}, onMore = {}, onRefresh = {},
                 onQuickFiltersChanged = { state = state.copy(quickFilters = it); changes++ }) } }
         }
-        compose.onAllNodesWithTag("home_filter_options").assertCountEquals(1)
+        compose.onNodeWithTag("home_source_dropdown").performClick()
         compose.onNodeWithTag("home_filter_source_mangadash").performClick()
-        category("lang")
-        compose.runOnIdle { assertEquals(1, changes) }
-        compose.onNodeWithTag("home_filter_options").performScrollToNode(hasTestTag("home_filter_lang_en"))
-        compose.onNodeWithTag("home_filter_lang_en").performClick()
-        category("genre")
-        compose.onNodeWithTag("home_filter_genre_genre:romance").performClick()
-        category("source")
-        compose.onNodeWithTag("home_filter_source_mangadash").assertIsSelected()
-        compose.onNodeWithTag("home_filters_summary")
-            .assertTextContains("Fonte: MangaDash · Idioma: Inglês · Gênero: Romance")
         compose.runOnIdle {
-            assertEquals(HomeQuickFilters("mangadash", "en", "genre:romance"), state.quickFilters)
-            assertEquals(3, changes)
+            assertEquals(1, changes)
+            assertEquals(HomeQuickFilters(sourceId = "mangadash", language = "all"), state.quickFilters)
         }
-        compose.onNodeWithTag("home_screen").captureRoboImage(filePath = "/tmp/home-unified-picker.png")
+        compose.onNodeWithTag("home_lang_dropdown").performClick()
+        compose.onNodeWithTag("home_filter_lang_en").performClick()
+        compose.runOnIdle {
+            assertEquals(2, changes)
+            assertEquals(HomeQuickFilters(sourceId = "mangadash", language = "en"), state.quickFilters)
+        }
+        compose.onNodeWithTag("home_filters_summary")
+            .assertTextContains("Fonte: MangaDash · Idioma: Inglês")
         compose.onNodeWithTag("home_clear_filters").performClick()
         compose.runOnIdle { assertEquals(HomeQuickFilters(), state.quickFilters) }
         compose.onNodeWithTag("home_filters_summary").assertDoesNotExist()
@@ -83,10 +80,5 @@ class HomeQuickFiltersScreenTest {
         }
         compose.onNodeWithTag("home_try_all_languages").performClick()
         compose.runOnIdle { assertEquals(HomeQuickFilters("mangadash", "all", "genre:romance"), state.quickFilters) }
-    }
-
-    private fun category(id: String) {
-        compose.onNodeWithTag("home_filter_dimension").performClick()
-        compose.onNodeWithTag("home_filter_category_$id").performClick()
     }
 }

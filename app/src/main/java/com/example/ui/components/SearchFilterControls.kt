@@ -20,41 +20,44 @@ fun SearchFilterControls(
     request: BrowseFilterRequest,
     sources: List<MangaSource>,
     isNsfwEnabled: Boolean = false,
+    showSourceAndLanguage: Boolean = true,
     onChanged: (BrowseFilterRequest) -> Unit
 ) {
-    Text("Idioma dos capítulos", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        searchLanguages.forEach { (code, label) ->
-            FilterChip(
-                selected = request.language == code,
-                onClick = { onChanged(request.copy(language = code)) },
-                label = { Text(label) },
-                modifier = Modifier.testTag("lang_chip_$code")
-            )
+    if (showSourceAndLanguage) {
+        Text("Idioma dos capítulos", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            searchLanguages.forEach { (code, label) ->
+                FilterChip(
+                    selected = request.language == code,
+                    onClick = { onChanged(request.copy(language = code)) },
+                    label = { Text(label) },
+                    modifier = Modifier.testTag("lang_chip_$code")
+                )
+            }
         }
-    }
 
-    var sourceExpanded by remember { mutableStateOf(request.sourceId != "all") }
-    TextButton(
-        onClick = { sourceExpanded = !sourceExpanded },
-        modifier = Modifier.fillMaxWidth().testTag("filter_source_expand")
-    ) {
-        Text("Fonte: " + (sources.find { it.id == request.sourceId }?.name ?: "Todas"), Modifier.weight(1f))
-        Text(if (sourceExpanded) "−" else "+")
-    }
-    if (sourceExpanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(request.sourceId == "all", { onChanged(request.copy(sourceId = "all")) }, label = { Text("Todas") })
-        sources.forEach { source ->
-            FilterChip(
-                selected = request.sourceId == source.id,
-                onClick = { onChanged(request.copy(sourceId = source.id)) },
-                label = { Text(source.name) },
-                modifier = Modifier.testTag("source_chip_${source.id}")
-            )
+        var sourceExpanded by remember { mutableStateOf(request.sourceId != "all") }
+        TextButton(
+            onClick = { sourceExpanded = !sourceExpanded },
+            modifier = Modifier.fillMaxWidth().testTag("filter_source_expand")
+        ) {
+            Text("Fonte: " + (sources.find { it.id == request.sourceId }?.name ?: "Todas"), Modifier.weight(1f))
+            Text(if (sourceExpanded) "−" else "+")
         }
-    }
+        if (sourceExpanded) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(request.sourceId == "all", { onChanged(request.copy(sourceId = "all")) }, label = { Text("Todas") })
+            sources.forEach { source ->
+                FilterChip(
+                    selected = request.sourceId == source.id,
+                    onClick = { onChanged(request.copy(sourceId = source.id)) },
+                    label = { Text(source.name) },
+                    modifier = Modifier.testTag("source_chip_${source.id}")
+                )
+            }
+        }
 
-    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    }
 
     CatalogFilterEditor(
         filters = request.filters,
