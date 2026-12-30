@@ -52,7 +52,8 @@ fun HomeScreen(
     markedReadUrls: Set<String> = emptySet(),
     onMarkReadToggle: ((MangaModel) -> Unit)? = null,
     notInterestedUrls: Set<String> = emptySet(),
-    onNotInterestedToggle: ((MangaModel) -> Unit)? = null
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null,
+    onVerifySource: ((String) -> Unit)? = null
 ) {
     val filters = state.quickFilters
     var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
@@ -280,7 +281,22 @@ fun HomeScreen(
             }
             LazyColumn(Modifier.fillMaxSize().testTag("home_carousels_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (state.error != null) item {
-                    TextButton(onClick = onRefresh) { Text("Não foi possível atualizar as seções. Tentar novamente") }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Text(
+                            state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val verifyUrl = state.verificationUrl
+                            if (verifyUrl != null && onVerifySource != null) {
+                                TextButton(onClick = { onVerifySource(verifyUrl) }) {
+                                    Text("Verificar acesso")
+                                }
+                            }
+                            TextButton(onClick = onRefresh) { Text("Tentar novamente") }
+                        }
+                    }
                 }
                 if (!state.isLoading && visibleSections.isEmpty() && state.error == null) item {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

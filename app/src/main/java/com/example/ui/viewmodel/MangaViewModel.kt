@@ -249,7 +249,7 @@ class MangaViewModel(
         val filters: CatalogFilters
     )
 
-    private fun publishHome(loading: Boolean = false, error: String? = null) {
+    private fun publishHome(loading: Boolean = false, error: String? = null, verificationUrl: String? = null) {
         val filters = _homeUiState.value.quickFilters
         val hidden = hiddenUrls()
         val sections = homeConfigurations.filter { it.active }.sortedBy { it.position }.mapNotNull { section ->
@@ -299,7 +299,7 @@ class MangaViewModel(
                 isLoadingMore = section.id in homeSectionLoadingMore
             )
         }
-        _homeUiState.value = HomeUiState(resolved, loading, error, homeConfigurations, filters)
+        _homeUiState.value = HomeUiState(resolved, loading, error, homeConfigurations, filters, verificationUrl)
     }
 
     private suspend fun loadHomeSections(configurations: List<HomeSection>, quick: HomeQuickFilters = _homeUiState.value.quickFilters) {
@@ -348,9 +348,14 @@ class MangaViewModel(
         // 2. Refresh distinct pools sequentially in carousel order so the first carousel
         // renders smoothly without a burst of concurrent network and DB work on startup.
         var failure: String? = null
+        var verificationUrl: String? = null
         for (key in sectionsByKey.keys) {
             try {
-                val timeoutMs = if (key.sourceId == "mangadex") 10_000L else 8_000L
+                val timeoutMs = when (key.sourceId) {
+                    "mangadash" -> 15_000L
+                    "mangadex" -> 12_000L
+                    else -> 10_000L
+                }
                 val catalog = repository.loadCatalog(
                     query = "",
                     sourceId = key.sourceId,
@@ -361,7 +366,12 @@ class MangaViewModel(
                     fastHome = !quick.isActive,
                     perSourceTimeoutMs = timeoutMs
                 )
-                if (catalog.warning != null) failure = "Não foi possível atualizar todas as seções."
+                if (catalog.verificationUrl != null) {
+                    verificationUrl = catalog.verificationUrl
+                    failure = "A fonte exige verificação de segurança (CAPTCHA) para carregar as seções."
+                } else if (catalog.warning != null && failure == null) {
+                    failure = "Não foi possível atualizar todas as seções."
+                }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (catalog.items.isNotEmpty() || (catalog.warning == null && quick.isActive) || key !in pools) {
                     pools[key] = catalog.items
@@ -370,12 +380,15 @@ class MangaViewModel(
                 publishHome(loading = true, error = null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (verification: com.example.source.SourceVerificationRequiredException) {
+                verificationUrl = verification.verificationUrl
+                failure = "A fonte exige verificação de segurança (CAPTCHA) para carregar as seções."
             } catch (_: Exception) {
-                failure = "Não foi possível atualizar todas as seções."
+                if (failure == null) failure = "Não foi possível atualizar todas as seções."
             }
         }
         homeCatalogSections = buildSections(pools)
-        publishHome(error = failure)
+        publishHome(error = failure, verificationUrl = verificationUrl)
     }
 
     // Room Flows

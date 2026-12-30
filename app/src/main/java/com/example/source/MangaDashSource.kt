@@ -2,6 +2,7 @@ package com.example.source
 
 import com.example.util.PdfRendererHelper
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -83,6 +84,8 @@ class MangaDashSource(
             try {
                 val nextDoc = Jsoup.parse(fetch(nextUrl), nextUrl)
                 results.addAll(parseCatalog(nextDoc))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {}
         }
         val distinctResults = results.distinctBy { it.url }
@@ -137,21 +140,15 @@ class MangaDashSource(
                 try {
                     val nextDoc = Jsoup.parse(fetch(nextUrl), nextUrl)
                     all.addAll(parseCatalog(nextDoc))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {}
             }
             all.distinctBy { it.url }
         }
-        if (!filters.isActive) return@withContext candidates
-        candidates.map { manga ->
-            if (manga.genres.isNotEmpty()) manga else {
-                try {
-                    val details = getMangaDetails(manga.url)
-                    details.copy(id = manga.id, url = manga.url, sourceId = manga.sourceId,
-                        year = details.year ?: manga.year, coverUrl = details.coverUrl.ifBlank { manga.coverUrl },
-                        genres = details.genres.ifEmpty { manga.genres })
-                } catch (_: Exception) { manga }
-            }
-        }
+        // Do not fetch getMangaDetails() per card here: with SourceHttp's per-host rate limit
+        // (1.5s/request), 20-60 cards take 30-90+ seconds and always exceed Home/Browse timeouts.
+        candidates
     }
 
     private fun currentUrl(url: String): String {

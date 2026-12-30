@@ -61,7 +61,8 @@ data class HomeUiState(
     val isLoading: Boolean = true,
     val error: String? = null,
     val configurations: List<HomeSection> = emptyList(),
-    val quickFilters: HomeQuickFilters = HomeQuickFilters()
+    val quickFilters: HomeQuickFilters = HomeQuickFilters(),
+    val verificationUrl: String? = null
 )
 
 data class MangaDetailUiState(

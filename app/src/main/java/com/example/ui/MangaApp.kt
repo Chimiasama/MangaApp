@@ -102,7 +102,13 @@ fun MangaApp(
     LaunchedEffect(retryAfterVerification) {
         if (retryAfterVerification > 0L) {
             kotlinx.coroutines.delay(150L)
-            mangaViewModel.retryReaderChapter(force = true)
+            if (mangaViewModel.readerUiState.value.verificationUrl != null) {
+                mangaViewModel.retryReaderChapter(force = true)
+            } else if (mangaViewModel.homeUiState.value.verificationUrl != null) {
+                mangaViewModel.refreshHome()
+            } else {
+                mangaViewModel.retryReaderChapter(force = true)
+            }
         }
     }
     val navController = rememberNavController()
@@ -486,7 +492,12 @@ fun MangaApp(
                     },
                     onMore = { id ->
                         mangaViewModel.expandHomeSection(id)
-                    }, onRefresh = mangaViewModel::refreshHome)
+                    },
+                    onRefresh = mangaViewModel::refreshHome,
+                    onVerifySource = { url ->
+                        com.example.data.icons.AppIconManager.suppressNextSync()
+                        verification.launch(android.content.Intent(downloadContext, com.example.MangaDashVerificationActivity::class.java).putExtra("url", url))
+                    })
             }
             composable(MangaDestinations.SEARCH) {
                 BrowseScreen(

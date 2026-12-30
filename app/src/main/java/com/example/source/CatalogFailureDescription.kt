@@ -14,7 +14,10 @@ fun catalogFailureDescription(error: Throwable): String {
     val http = causes.filterIsInstance<HttpException>().firstOrNull()
     val isWaf = causes.any { it is com.example.data.network.MangaDexWafException } ||
         http?.response()?.headers()?.get("X-MangaDex-WAF-Challenge") == "true"
-    val description = if (isWaf) {
+    val isVerification = causes.any { it is SourceVerificationRequiredException }
+    val description = if (isVerification) {
+        "a fonte exige verificação de segurança (CAPTCHA) para liberar o acesso"
+    } else if (isWaf) {
         "a fonte bloqueou a requisição com verificação anti-bot (Cloudflare WAF / HTTP ${http?.code() ?: 403})"
     } else if (http != null) {
         when (http.code()) {

@@ -82,4 +82,26 @@ class MangaDashVerificationTest {
         } finally { server.shutdown(); MangaDashSession.save("", emptyMap()) }
     }
 
+    @Test fun `filtered catalog does not trigger per-card detail fetches`() = runBlocking {
+        val requested = mutableListOf<String>()
+        val catalogHtml = """
+            <div id="mangasGrid">
+                <div class="card-new"><a href="https://mangadash.net/manga/1-obra-um"><h3 class="card-title">Obra Um</h3><img src="https://mangadash.net/1.jpg"/></a></div>
+                <div class="card-new"><a href="https://mangadash.net/manga/2-obra-dois"><h3 class="card-title">Obra Dois</h3><img src="https://mangadash.net/2.jpg"/></a></div>
+            </div>
+        """.trimIndent()
+        val source = MangaDashSource(fetch = { url ->
+            requested.add(url)
+            catalogHtml
+        })
+        val results = source.getFilteredCatalog(
+            query = "",
+            language = "pt-br",
+            yearRange = "all",
+            filters = CatalogFilters(included = setOf("public:shounen"))
+        )
+        assertEquals(2, results.size)
+        assertEquals(1, requested.size)
+        assertEquals("https://mangadash.net/mangas", requested.single())
+    }
 }

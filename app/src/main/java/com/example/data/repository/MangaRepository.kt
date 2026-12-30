@@ -382,7 +382,12 @@ class MangaRepository(
             "${source.name}: ${com.example.source.catalogFailureDescription(response.exceptionOrNull()!!)}" +
                 if (source.id == "mangadex") "\nTransporte: HTTPS / negociação automática; recuperação nativa em falhas de transporte" else ""
         }
-        return com.example.source.CatalogLoadResult(items, warning)
+        val verificationUrl = failures.firstNotNullOfOrNull { (_, response) ->
+            generateSequence(response.exceptionOrNull()) { it.cause }
+                .filterIsInstance<com.example.source.SourceVerificationRequiredException>()
+                .firstOrNull()?.verificationUrl
+        }
+        return com.example.source.CatalogLoadResult(items, warning, verificationUrl)
     }
 
     suspend fun loadCatalogUpTo(
