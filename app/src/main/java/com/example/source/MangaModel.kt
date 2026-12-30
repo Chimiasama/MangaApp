@@ -29,6 +29,9 @@ data class GenreCarouselSection(
     val title: String,
     val genreKey: String,
     val items: List<MangaModel> = emptyList(),
-    val isContinueReading: Boolean = false
+    val isContinueReading: Boolean = false,
+    val displayLimit: Int = 0,
+    val hasMore: Boolean = false,
+    val isLoadingMore: Boolean = false
 )
 

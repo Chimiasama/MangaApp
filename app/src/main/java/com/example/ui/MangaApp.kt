@@ -170,6 +170,8 @@ fun MangaApp(
     val favorites by mangaViewModel.favorites.collectAsStateWithLifecycle()
     val markedReadMangas by mangaViewModel.markedReadMangas.collectAsStateWithLifecycle()
     val markedReadUrls = remember(markedReadMangas) { markedReadMangas.mapTo(mutableSetOf()) { it.url } }
+    val notInterestedMangas by mangaViewModel.notInterestedMangas.collectAsStateWithLifecycle()
+    val notInterestedUrls = remember(notInterestedMangas) { notInterestedMangas.mapTo(mutableSetOf()) { it.url } }
     fun toggleFavorite(manga: MangaModel) {
         if (favorites.none { it.url == manga.url }) requestNotifications()
         mangaViewModel.toggleFavorite(manga)
@@ -331,6 +333,28 @@ fun MangaApp(
             }
         }
     }
+    fun toggleNotInterestedWithUndo(manga: MangaModel) {
+        val wasIgnored = manga.url in notInterestedUrls
+        mangaViewModel.toggleNotInterested(manga)
+        appScope.launch {
+            appSnackbarHostState.currentSnackbarData?.dismiss()
+            if (!wasIgnored) {
+                val res = appSnackbarHostState.showSnackbar(
+                    message = "Sem interesse (oculto): ${manga.title}",
+                    actionLabel = "Desfazer",
+                    duration = androidx.compose.material3.SnackbarDuration.Short
+                )
+                if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                    mangaViewModel.restoreNotInterested(manga.url)
+                }
+            } else {
+                appSnackbarHostState.showSnackbar(
+                    message = "Reativado: ${manga.title}",
+                    duration = androidx.compose.material3.SnackbarDuration.Short
+                )
+            }
+        }
+    }
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(appSnackbarHostState) },
         bottomBar = {
@@ -448,6 +472,8 @@ fun MangaApp(
                     onFavoriteToggle = ::toggleFavorite,
                     markedReadUrls = markedReadUrls,
                     onMarkReadToggle = ::toggleMarkedReadWithUndo,
+                    notInterestedUrls = notInterestedUrls,
+                    onNotInterestedToggle = ::toggleNotInterestedWithUndo,
                     onContinue = { manga ->
                         history.find { it.mangaUrl == manga.url }?.let {
                             mangaViewModel.resumeReadingFromProgress(it)
@@ -455,14 +481,7 @@ fun MangaApp(
                         }
                     },
                     onMore = { id ->
-                        val section = homeState.configurations.find { it.id == id }
-                        if (section?.type == com.example.home.HomeSectionType.CONTINUE_READING) {
-                            navController.navigate(MangaDestinations.LIBRARY) { launchSingleTop = true }
-                        } else {
-                            if (homeState.quickFilters.isActive) mangaViewModel.applyBrowseFilters(homeState.quickFilters.searchRequest())
-                            else if (section != null) mangaViewModel.applyBrowseFilters(section.filters)
-                            navController.navigate(MangaDestinations.SEARCH) { launchSingleTop = true }
-                        }
+                        mangaViewModel.expandHomeSection(id)
                     }, onRefresh = mangaViewModel::refreshHome)
             }
             composable(MangaDestinations.SEARCH) {
@@ -498,6 +517,8 @@ fun MangaApp(
                     favoriteUrls = favorites.map { it.url }.toSet(),
                     markedReadUrls = markedReadUrls,
                     onMarkReadToggle = ::toggleMarkedReadWithUndo,
+                    notInterestedUrls = notInterestedUrls,
+                    onNotInterestedToggle = ::toggleNotInterestedWithUndo,
                     onDeleteSearchHistoryItem = { id -> mangaViewModel.deleteSearchHistoryItem(id) },
                     onClearSearchHistory = { mangaViewModel.clearSearchHistory() },
                     onRefresh = { mangaViewModel.refresh() },
@@ -560,7 +581,10 @@ fun MangaApp(
                     onExportDownloads = mangaViewModel::prepareZipExport,
                     markedReadMangas = markedReadMangas,
                     onMarkReadToggle = mangaViewModel::toggleMarkedRead,
-                    onRestoreMarkedRead = mangaViewModel::restoreMarkedRead
+                    onRestoreMarkedRead = mangaViewModel::restoreMarkedRead,
+                    notInterestedMangas = notInterestedMangas,
+                    onNotInterestedToggle = mangaViewModel::toggleNotInterested,
+                    onRestoreNotInterested = mangaViewModel::restoreNotInterested
                 )
             }
 
@@ -659,7 +683,8 @@ fun MangaApp(
                         }
                     },
                     onExportDownloadedChapters = mangaViewModel::prepareZipExport,
-                    onToggleMarkedRead = ::toggleMarkedReadWithUndo
+                    onToggleMarkedRead = ::toggleMarkedReadWithUndo,
+                    onToggleNotInterested = ::toggleNotInterestedWithUndo
                 )
             }
 

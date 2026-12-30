@@ -239,7 +239,9 @@ class MangaRepository(
                 originalLanguage = manga.originalLanguage.ifBlank { existing?.originalLanguage.orEmpty() },
                 status = manga.status.takeUnless { it.equals("Unknown", true) || it.isBlank() } ?: existing?.status ?: "Unknown",
                 isMarkedRead = existing?.isMarkedRead ?: false,
-                markedReadAt = existing?.markedReadAt ?: 0L
+                markedReadAt = existing?.markedReadAt ?: 0L,
+                isNotInterested = existing?.isNotInterested ?: false,
+                notInterestedAt = existing?.notInterestedAt ?: 0L
             )
             mangaDao.cacheMangaPreservingFavorite(entity)
         }
@@ -297,6 +299,71 @@ class MangaRepository(
             "${source.name}: ${com.example.source.catalogFailureDescription(response.exceptionOrNull()!!)}" +
                 if (source.id == "mangadex") "\nTransporte: HTTPS / negociação automática; recuperação nativa em falhas de transporte" else ""
         }
+        return com.example.source.CatalogLoadResult(items, warning)
+    }
+
+    suspend fun loadCatalogUpTo(
+        query: String,
+        sourceId: String?,
+        language: String,
+        yearRange: String,
+        filters: com.example.source.CatalogFilters = com.example.source.CatalogFilters(),
+        targetLimit: Int,
+        allowCachedFallback: Boolean = true
+    ): com.example.source.CatalogLoadResult {
+        val cappedLimit = targetLimit.coerceIn(1, com.example.home.HOME_CAROUSEL_MAX_LIMIT)
+        if (cappedLimit <= 50) {
+            return loadCatalog(query, sourceId, language, yearRange, filters, allowCachedFallback)
+        }
+        val sources = (if (sourceId.isNullOrBlank() || sourceId == "all") getAvailableSources()
+            else listOfNotNull(sourceRegistry[sourceId]))
+        val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
+        fun allowed(manga: MangaModel) = !manga.isNsfw && manga.genres.none { adultTags.contains(it.trim().lowercase()) }
+        val perSourceTarget = cappedLimit
+        val responses = kotlinx.coroutines.coroutineScope {
+            sources.map { source ->
+                async {
+                    try {
+                        val collected = mutableListOf<MangaModel>()
+                        val seen = mutableSetOf<String>()
+                        var offset = 0
+                        val pageSize = 100
+                        while (collected.size < perSourceTarget && offset < com.example.home.HOME_CAROUSEL_MAX_LIMIT) {
+                            val page = if (filters.isActive || (yearRange.isNotBlank() && yearRange != "all")) {
+                                source.getFilteredCatalogPage(query, language, yearRange, filters, pageSize, offset)
+                            } else {
+                                source.getPopularMangaPage(language, pageSize, offset)
+                            }
+                            if (page.isEmpty()) break
+                            val fresh = page.filter { seen.add("${it.sourceId}|${it.url}") }
+                            collected += fresh
+                            if (page.size < pageSize || fresh.isEmpty()) break
+                            offset += page.size
+                            kotlinx.coroutines.delay(200)
+                        }
+                        Result.success(collected.take(perSourceTarget))
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (error: Exception) { Result.failure<List<MangaModel>>(error) }
+                }
+            }.awaitAll()
+        }
+        val failedSources = sources.zip(responses).filter { it.second.isFailure }.map { it.first }
+        val partial = responses.flatMap { response ->
+            response.getOrNull()
+                ?: (response.exceptionOrNull() as? com.example.source.SourceCatalogPartialException)?.items.orEmpty()
+        }.filter(::allowed)
+        cacheMangaToDb(partial)
+        val cached = (if (allowCachedFallback && partial.isEmpty()) failedSources.flatMap { source -> mangaDao.getCachedMangasBySourceSync(source.id) } else emptyList())
+            .filter { entity -> !MangaDexSource.isLegacyStarterRecord(entity.sourceId, entity.coverUrl, entity.originalLanguage, entity.status) &&
+                (query.isBlank() || entity.title.contains(query.trim(), ignoreCase = true)) }
+            .map { entity ->
+                MangaModel(url = entity.url, id = entity.id, title = entity.title, coverUrl = entity.coverUrl,
+                    description = entity.description, genres = entity.genres.split(',').map { it.trim() }.filter { it.isNotBlank() },
+                    sourceId = entity.sourceId, year = entity.year, originalLanguage = entity.originalLanguage, status = entity.status,
+                    isNsfw = entity.isNsfw)
+            }.filter(::allowed)
+        val items = (partial + cached).distinctBy { it.sourceId to it.url }
+        val warning = failedSources.takeIf { it.isNotEmpty() && items.isEmpty() }?.let { "Não foi possível atualizar todas as seções." }
         return com.example.source.CatalogLoadResult(items, warning)
     }
 
@@ -778,7 +845,9 @@ class MangaRepository(
             year = manga.year ?: existing?.year,
             isNsfw = manga.isNsfw,
             isMarkedRead = existing?.isMarkedRead ?: false,
-            markedReadAt = existing?.markedReadAt ?: 0L
+            markedReadAt = existing?.markedReadAt ?: 0L,
+            isNotInterested = existing?.isNotInterested ?: false,
+            notInterestedAt = existing?.notInterestedAt ?: 0L
         )
         mangaDao.insertManga(entity)
         appContext?.let { com.example.data.updates.FavoriteUpdateWork.onOpen(it) }
@@ -826,6 +895,42 @@ class MangaRepository(
 
     suspend fun unmarkMangaRead(url: String) {
         mangaDao.updateMarkedReadStatus(url, false, 0L)
+    }
+
+    val notInterestedMangas: Flow<List<MangaEntity>> = mangaDao.getNotInterestedMangas()
+
+    fun isNotInterested(url: String): Flow<Boolean> =
+        mangaDao.getMangaByUrl(url).map { it?.isNotInterested == true }
+
+    suspend fun markMangaNotInterested(manga: MangaModel) {
+        val now = System.currentTimeMillis()
+        val existing = mangaDao.getMangaByUrlSync(manga.url)
+        if (existing != null) {
+            mangaDao.updateNotInterestedStatus(manga.url, true, now)
+        } else {
+            val entity = MangaEntity(
+                url = manga.url,
+                id = manga.id,
+                title = manga.title,
+                coverUrl = manga.coverUrl,
+                description = manga.description,
+                sourceId = manga.sourceId,
+                genres = manga.genres.joinToString(","),
+                isFavorite = false,
+                status = manga.status.ifBlank { "Unknown" },
+                originalLanguage = manga.originalLanguage,
+                year = manga.year,
+                isNsfw = manga.isNsfw,
+                addedTimestamp = now,
+                isNotInterested = true,
+                notInterestedAt = now
+            )
+            mangaDao.insertManga(entity)
+        }
+    }
+
+    suspend fun unmarkMangaNotInterested(url: String) {
+        mangaDao.updateNotInterestedStatus(url, false, 0L)
     }
 
     fun getReadChapterIds(mangaUrl: String, sourceId: String): Flow<List<String>> =

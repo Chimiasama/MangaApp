@@ -51,6 +51,8 @@ class MangaRepositoryTest {
         override suspend fun getAllFavoritesSync(): List<MangaEntity> = emptyList()
         override fun getMarkedReadMangas(): Flow<List<MangaEntity>> = flowOf(emptyList())
         override suspend fun getAllMarkedReadSync(): List<MangaEntity> = emptyList()
+        override fun getNotInterestedMangas(): Flow<List<MangaEntity>> = flowOf(emptyList())
+        override suspend fun getAllNotInterestedSync(): List<MangaEntity> = emptyList()
         override fun getMangaByUrl(url: String): Flow<MangaEntity?> = flowOf(null)
         override suspend fun getMangaByUrlSync(url: String): MangaEntity? = null
         override suspend fun getAllCachedMangasSync(): List<MangaEntity> = emptyList()
@@ -59,6 +61,7 @@ class MangaRepositoryTest {
         override suspend fun deleteFavoriteByUrl(url: String) {}
         override suspend fun updateFavoriteStatus(url: String, isFavorite: Boolean) {}
         override suspend fun updateMarkedReadStatus(url: String, isMarkedRead: Boolean, markedReadAt: Long) {}
+        override suspend fun updateNotInterestedStatus(url: String, isNotInterested: Boolean, notInterestedAt: Long) {}
     }
 
     class FakeProgressDao : ProgressDao {

@@ -27,7 +27,7 @@ class ReadingBackupManager(
             val read = database.progressDao().getAllReadChaptersSync()
             val bookmarks = database.bookmarkDao().getAllBookmarksSync().groupBy(::bookmarkKey).values.map { entries -> entries.maxBy { it.timestamp } }
             val cached = database.mangaDao().getAllCachedMangasSync()
-            val urls = (cached.filter { it.isFavorite || it.isMarkedRead }.map { it.url } + progress.map { it.mangaUrl } + read.map { it.mangaUrl } + bookmarks.map { it.mangaUrl }).toSet()
+            val urls = (cached.filter { it.isFavorite || it.isMarkedRead || it.isNotInterested }.map { it.url } + progress.map { it.mangaUrl } + read.map { it.mangaUrl } + bookmarks.map { it.mangaUrl }).toSet()
             ReadingBackup(BACKUP_FORMAT, BACKUP_VERSION, System.currentTimeMillis(), BuildConfig.VERSION_NAME,
                 mangas = cached.filter { it.url in urls },
                 chapters = database.chapterDao().getAllChaptersSync().filter { it.mangaUrl in urls },
@@ -83,6 +83,8 @@ class ReadingBackupManager(
                             addedTimestamp = if (!current.isFavorite && manga.isFavorite) manga.addedTimestamp else current.addedTimestamp,
                             isMarkedRead = current.isMarkedRead || manga.isMarkedRead,
                             markedReadAt = maxOf(current.markedReadAt, manga.markedReadAt),
+                            isNotInterested = current.isNotInterested || manga.isNotInterested,
+                            notInterestedAt = maxOf(current.notInterestedAt, manga.notInterestedAt),
                             title = current.title.ifBlank { manga.title }, coverUrl = current.coverUrl.ifBlank { manga.coverUrl },
                             description = current.description.ifBlank { manga.description }, genres = current.genres.ifBlank { manga.genres })
                         database.mangaDao().insertManga(merged)

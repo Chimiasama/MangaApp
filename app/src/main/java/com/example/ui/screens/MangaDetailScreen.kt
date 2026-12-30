@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
@@ -119,7 +120,8 @@ fun MangaDetailScreen(
     downloadQueueError: String? = null,
     onAuthorMangaClick: (MangaModel) -> Unit = {},
     onExportDownloadedChapters: (List<DownloadEntity>) -> Unit = {},
-    onToggleMarkedRead: ((MangaModel) -> Unit)? = null
+    onToggleMarkedRead: ((MangaModel) -> Unit)? = null,
+    onToggleNotInterested: ((MangaModel) -> Unit)? = null
 ) {
     val manga = state.manga ?: return
     val effectiveLanguage = when (val l = selectedLanguage.lowercase(java.util.Locale.ROOT)) {
@@ -295,6 +297,39 @@ fun MangaDetailScreen(
                                 Icon(
                                     imageVector = if (state.isMarkedRead) Icons.AutoMirrored.Filled.MenuBook else Icons.AutoMirrored.Outlined.MenuBook,
                                     contentDescription = if (state.isMarkedRead) "Desmarcar como já lido" else "Marcar como já lido",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+
+                        if (onToggleNotInterested != null) {
+                            val blockScale by animateFloatAsState(
+                                targetValue = if (state.isNotInterested) 1.15f else 1.0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "not_interested_fixed_marker_scale"
+                            )
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onToggleNotInterested(manga)
+                                },
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = blockScale
+                                        scaleY = blockScale
+                                    }
+                                    .background(
+                                        if (state.isNotInterested) MaterialTheme.colorScheme.error else Color.Black.copy(alpha = 0.5f),
+                                        CircleShape
+                                    )
+                                    .testTag("not_interested_fixed_marker")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = if (state.isNotInterested) "Remover de sem interesse" else "Marcar como sem interesse",
                                     tint = Color.White
                                 )
                             }

@@ -35,6 +35,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
@@ -129,7 +130,10 @@ fun LibraryScreen(
     onExportDownloads: (List<DownloadEntity>) -> Unit = {},
     markedReadMangas: List<MangaEntity> = emptyList(),
     onMarkReadToggle: ((MangaModel) -> Unit)? = null,
-    onRestoreMarkedRead: (String) -> Unit = {}
+    onRestoreMarkedRead: (String) -> Unit = {},
+    notInterestedMangas: List<MangaEntity> = emptyList(),
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null,
+    onRestoreNotInterested: (String) -> Unit = {}
 ) {
     val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -293,6 +297,22 @@ fun LibraryScreen(
                                 }
                             }
                         }
+                    },
+                    onNotInterestedToggle = onNotInterestedToggle?.let { toggle ->
+                        { manga ->
+                            toggle(manga)
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                val result = snackbarHostState.showSnackbar(
+                                    message = "Sem interesse: ${manga.title}",
+                                    actionLabel = "Desfazer",
+                                    duration = androidx.compose.material3.SnackbarDuration.Short
+                                )
+                                if (result == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                    onRestoreNotInterested(manga.url)
+                                }
+                            }
+                        }
                     }
                 )
                 1 -> BookmarksList(
@@ -303,12 +323,26 @@ fun LibraryScreen(
                 2 -> HistoryList(
                     history = history,
                     markedReadMangas = markedReadMangas,
+                    notInterestedMangas = notInterestedMangas,
                     onContinueReading = onContinueReading,
                     onDeleteHistory = onDeleteHistory,
                     onMangaClick = onMangaClick,
                     onRestoreMarkedRead = { url ->
                         val restored = markedReadMangas.firstOrNull { it.url == url }
                         onRestoreMarkedRead(url)
+                        if (restored != null) {
+                            coroutineScope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar(
+                                    message = "Reativado: ${restored.title}",
+                                    duration = androidx.compose.material3.SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    },
+                    onRestoreNotInterested = { url ->
+                        val restored = notInterestedMangas.firstOrNull { it.url == url }
+                        onRestoreNotInterested(url)
                         if (restored != null) {
                             coroutineScope.launch {
                                 snackbarHostState.currentSnackbarData?.dismiss()
@@ -496,7 +530,8 @@ private fun FavoritesList(
     onMangaClick: (MangaModel) -> Unit,
     onDeleteFavorite: (String) -> Unit = {},
     updateCounts: Map<String, Int> = emptyMap(),
-    onMarkReadToggle: ((MangaModel) -> Unit)? = null
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null,
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null
 ) {
     if (favorites.isEmpty()) {
         Box(
@@ -683,6 +718,7 @@ private fun FavoritesList(
                                 onClick = { onMangaClick(model) },
                                 isFavorite = true,
                                 onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(model) } },
+                                onNotInterestedToggle = onNotInterestedToggle?.let { toggle -> { toggle(model) } },
                                 badgeText = if (newCount > 0) "+$newCount" else null
                             )
                         }
@@ -697,16 +733,21 @@ private fun FavoritesList(
 private fun HistoryList(
     history: List<ProgressEntity>,
     markedReadMangas: List<MangaEntity> = emptyList(),
+    notInterestedMangas: List<MangaEntity> = emptyList(),
     onContinueReading: (ProgressEntity) -> Unit,
     onDeleteHistory: (String) -> Unit = {},
     onMangaClick: (MangaModel) -> Unit = {},
-    onRestoreMarkedRead: (String) -> Unit = {}
+    onRestoreMarkedRead: (String) -> Unit = {},
+    onRestoreNotInterested: (String) -> Unit = {}
 ) {
-    val markedReadUrls = remember(markedReadMangas) { markedReadMangas.mapTo(mutableSetOf()) { it.url } }
-    val activeHistory = remember(history, markedReadUrls) {
-        if (markedReadUrls.isEmpty()) history else history.filterNot { it.mangaUrl in markedReadUrls }
+    val hiddenUrls = remember(markedReadMangas, notInterestedMangas) {
+        (markedReadMangas + notInterestedMangas).mapTo(mutableSetOf()) { it.url }
+    }
+    val activeHistory = remember(history, hiddenUrls) {
+        if (hiddenUrls.isEmpty()) history else history.filterNot { it.mangaUrl in hiddenUrls }
     }
     var showMarkedReadFolder by rememberSaveable { mutableStateOf(false) }
+    var showNotInterestedFolder by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -720,6 +761,15 @@ private fun HistoryList(
                 onToggleExpanded = { showMarkedReadFolder = !showMarkedReadFolder },
                 onMangaClick = onMangaClick,
                 onRestoreMarkedRead = onRestoreMarkedRead
+            )
+        }
+        item(key = "not_interested_folder") {
+            NotInterestedFolderSection(
+                notInterestedMangas = notInterestedMangas,
+                expanded = showNotInterestedFolder,
+                onToggleExpanded = { showNotInterestedFolder = !showNotInterestedFolder },
+                onMangaClick = onMangaClick,
+                onRestoreNotInterested = onRestoreNotInterested
             )
         }
 
@@ -995,6 +1045,181 @@ private fun MarkedReadFolderSection(
                                         onClick = { onRestoreMarkedRead(entity.url) },
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                         modifier = Modifier.testTag("restore_read_manga_${entity.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Restore,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Reativar", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotInterestedFolderSection(
+    notInterestedMangas: List<MangaEntity>,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onMangaClick: (MangaModel) -> Unit,
+    onRestoreNotInterested: (String) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("not_interested_folder_card"),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("not_interested_folder_toggle"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                            RoundedCornerShape(10.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Block,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sem interesse (${notInterestedMangas.size})",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (notInterestedMangas.isEmpty()) "Nenhuma obra oculta"
+                        else "Ocultos das pesquisas e da tela inicial",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Fechar pasta Sem interesse" else "Abrir pasta Sem interesse",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (notInterestedMangas.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Block,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Toque no ícone de bloqueio em uma obra para marcá-la como sem interesse. Ela ficará separada aqui para você reativar quando quiser.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        notInterestedMangas.forEach { entity ->
+                            val model = MangaModel(
+                                url = entity.url,
+                                id = entity.id,
+                                title = entity.title,
+                                coverUrl = entity.coverUrl,
+                                description = entity.description,
+                                genres = if (entity.genres.isBlank()) emptyList() else entity.genres.split(","),
+                                isNsfw = entity.isNsfw,
+                                sourceId = entity.sourceId,
+                                status = entity.status,
+                                originalLanguage = entity.originalLanguage,
+                                year = entity.year
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onMangaClick(model) }
+                                    .testTag("not_interested_item_${entity.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = entity.coverUrl,
+                                        contentDescription = entity.title,
+                                        modifier = Modifier
+                                            .size(width = 40.dp, height = 56.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entity.title,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = entity.sourceId.uppercase(),
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    TextButton(
+                                        onClick = { onRestoreNotInterested(entity.url) },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("restore_not_interested_manga_${entity.id}")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Restore,

@@ -15,6 +15,8 @@ interface MangaSource {
 
     suspend fun getPopularManga(): List<MangaModel>
     suspend fun getPopularManga(language: String): List<MangaModel> = getPopularManga()
+    suspend fun getPopularMangaPage(language: String, limit: Int, offset: Int): List<MangaModel> =
+        if (offset == 0) getPopularManga(language) else emptyList()
 
     suspend fun searchManga(query: String): List<MangaModel>
     suspend fun searchManga(query: String, language: String): List<MangaModel> = searchManga(query)
@@ -38,6 +40,16 @@ interface MangaSource {
             catch (_: Exception) { manga }
         }
     }
+
+    suspend fun getFilteredCatalogPage(
+        query: String,
+        language: String,
+        yearRange: String,
+        filters: CatalogFilters,
+        limit: Int,
+        offset: Int
+    ): List<MangaModel> =
+        if (offset == 0) getFilteredCatalog(query, language, yearRange, filters) else emptyList()
 
     val filterSupportNote: String get() = "A classificação depende dos dados disponíveis nesta fonte. Dados ausentes não são deduzidos do título."
 

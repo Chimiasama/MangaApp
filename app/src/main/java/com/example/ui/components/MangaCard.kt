@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.animation.core.Spring
@@ -63,6 +64,8 @@ fun MangaCard(
     onFavoriteToggle: (() -> Unit)? = null,
     isMarkedRead: Boolean = false,
     onMarkReadToggle: (() -> Unit)? = null,
+    isNotInterested: Boolean = false,
+    onNotInterestedToggle: (() -> Unit)? = null,
     showSource: Boolean = true,
     badgeText: String? = null,
     subtitle: String? = null,
@@ -214,6 +217,45 @@ fun MangaCard(
                                 )
                             }
                         }
+                    }
+                }
+
+                if (onNotInterestedToggle != null) {
+                    val blockScale by animateFloatAsState(
+                        targetValue = if (isNotInterested) 1.15f else 1.0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "card_block_scale"
+                    )
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onNotInterestedToggle()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 2.dp, bottom = if (progressFraction != null) 4.dp else 2.dp)
+                            .graphicsLayer {
+                                scaleX = blockScale
+                                scaleY = blockScale
+                            }
+                            .testTag("not_interested_button_${manga.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Block,
+                            contentDescription = if (isNotInterested) "Remover de sem interesse" else "Marcar como sem interesse",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(
+                                    if (isNotInterested) MaterialTheme.colorScheme.error.copy(alpha = 0.92f)
+                                    else Color.Black.copy(alpha = 0.5f),
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .padding(5.dp)
+                        )
                     }
                 }
 

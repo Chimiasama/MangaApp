@@ -150,14 +150,85 @@ class MangaViewModel(
     private var homeConfigurations: List<HomeSection> = HomeSections.defaults
     private var homeCatalogSections = emptyList<GenreCarouselSection>()
     private var homeHistoryItems = emptyList<MangaModel>()
+    private val homeSectionLimits = mutableMapOf<String, Int>()
+    private val homeSectionLoadingMore = mutableSetOf<String>()
+    private val homeSectionExhausted = mutableSetOf<String>()
     private var markedReadUrlsCache: Set<String> = emptySet()
+    private var notInterestedUrlsCache: Set<String> = emptySet()
     private var browseRequested = false
+
+    private fun hiddenUrls(): Set<String> = markedReadUrlsCache + notInterestedUrlsCache
 
     fun updateHomeQuickFilters(filters: HomeQuickFilters) {
         if (filters == _homeUiState.value.quickFilters) return
         homeCatalogSections = emptyList()
+        homeSectionLimits.clear()
+        homeSectionLoadingMore.clear()
+        homeSectionExhausted.clear()
         _homeUiState.update { it.copy(quickFilters = filters, sections = emptyList(), isLoading = true, error = null) }
         refreshHome()
+    }
+
+    fun expandHomeSection(sectionId: String) {
+        val section = homeConfigurations.find { it.id == sectionId } ?: return
+        val currentLimit = homeSectionLimits[sectionId] ?: section.itemCount
+        val nextLimit = nextHomeCarouselLimit(currentLimit) ?: return
+        if (sectionId in homeSectionLoadingMore) return
+
+        homeSectionLimits[sectionId] = nextLimit
+        if (section.type == HomeSectionType.CONTINUE_READING) {
+            publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+            return
+        }
+
+        val quick = _homeUiState.value.quickFilters
+        val filter = quick.catalogRequest(section.filters)
+        val existingSection = homeCatalogSections.find { it.id == sectionId }
+        val existingCount = existingSection?.items?.size ?: 0
+        if (existingCount >= nextLimit && existingCount >= HOME_CAROUSEL_MAX_LIMIT) {
+            homeSectionExhausted += sectionId
+            publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+            return
+        }
+
+        homeSectionLoadingMore += sectionId
+        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+        viewModelScope.launch {
+            try {
+                val catalog = repository.loadCatalogUpTo(
+                    query = "",
+                    sourceId = filter.sourceId,
+                    language = filter.language,
+                    yearRange = filter.yearRange,
+                    filters = filter.filters,
+                    targetLimit = nextLimit,
+                    allowCachedFallback = !quick.isActive || quick.language == "all"
+                )
+                val items = sortHomeItems(catalog.items.filter {
+                    filter.filters.matches(it) &&
+                        (quick.sourceId == "all" || it.sourceId == quick.sourceId) &&
+                        matchesYearRange(it.year, filter.yearRange, it.description)
+                }, section.sort)
+                val updated = GenreCarouselSection(section.id, section.title, "all", items)
+                homeCatalogSections = if (homeCatalogSections.any { it.id == sectionId }) {
+                    homeCatalogSections.map { if (it.id == sectionId) updated else it }
+                } else {
+                    homeCatalogSections + updated
+                }
+                if (items.size < nextLimit) {
+                    homeSectionExhausted += sectionId
+                } else {
+                    homeSectionExhausted -= sectionId
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                homeSectionLimits[sectionId] = currentLimit
+            } finally {
+                homeSectionLoadingMore -= sectionId
+                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+            }
+        }
     }
 
     fun ensureSearchLoaded() { if (!browseRequested) loadBrowseManga() }
@@ -180,28 +251,29 @@ class MangaViewModel(
 
     private fun publishHome(loading: Boolean = false, error: String? = null) {
         val filters = _homeUiState.value.quickFilters
-        val hiddenUrls = markedReadUrlsCache
+        val hidden = hiddenUrls()
         val sections = homeConfigurations.filter { it.active }.sortedBy { it.position }.mapNotNull { section ->
             if (section.type == HomeSectionType.CONTINUE_READING)
                 if (filters.isActive) null else GenreCarouselSection(
                     section.id,
                     section.title,
                     "all",
-                    homeHistoryItems.filterNot { it.url in hiddenUrls },
+                    homeHistoryItems.filterNot { it.url in hidden },
                     true
                 )
             else homeCatalogSections.find { it.id == section.id }?.let { catalogSection ->
                 catalogSection.copy(
                     title = section.title,
-                    items = catalogSection.items.filterNot { it.url in hiddenUrls }
+                    items = catalogSection.items.filterNot { it.url in hidden }
                 )
             }
         }
-        val limits = homeConfigurations.associate { it.id to it.itemCount }
+        val availableById = sections.associate { it.id to it.items.size }
+        val limits = homeConfigurations.associate { it.id to (homeSectionLimits[it.id] ?: it.itemCount) }
         val deduplicated = deduplicateHomeSections(sections, limits)
         // When no quick filter is active, avoid completely hiding a configured section (e.g. a user-created
         // carousel from Settings whose items overlap with Highlights).
-        val resolved = if (filters.isActive || deduplicated.size == sections.size) {
+        val baseResolved = if (filters.isActive || deduplicated.size == sections.size) {
             deduplicated
         } else {
             val byId = deduplicated.associateBy { it.id }
@@ -211,12 +283,30 @@ class MangaViewModel(
                 )
             }
         }
+        val resolved = baseResolved.map { section ->
+            val currentLimit = limits[section.id] ?: section.items.size
+            val available = availableById[section.id] ?: section.items.size
+            val canAdvance = currentLimit < HOME_CAROUSEL_MAX_LIMIT
+            val hasMore = if (section.isContinueReading) {
+                canAdvance && available > section.items.size
+            } else {
+                canAdvance && section.id !in homeSectionExhausted &&
+                    (available > section.items.size || available >= currentLimit)
+            }
+            section.copy(
+                displayLimit = currentLimit,
+                hasMore = hasMore,
+                isLoadingMore = section.id in homeSectionLoadingMore
+            )
+        }
         _homeUiState.value = HomeUiState(resolved, loading, error, homeConfigurations, filters)
     }
 
     private suspend fun loadHomeSections(configurations: List<HomeSection>, quick: HomeQuickFilters = _homeUiState.value.quickFilters) {
         homeConfigurations = configurations
         homeCatalogSections = emptyList()
+        homeSectionLoadingMore.clear()
+        homeSectionExhausted.clear()
         publishHome(loading = true)
         val pools = mutableMapOf<HomePoolKey, List<MangaModel>>()
         var failure: String? = null
@@ -246,6 +336,9 @@ class MangaViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val markedReadMangas: StateFlow<List<MangaEntity>> = repository.markedReadMangas
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val notInterestedMangas: StateFlow<List<MangaEntity>> = repository.notInterestedMangas
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val favoriteUpdates = (repository.appContext?.let { com.example.data.updates.FavoriteUpdatesStore(it).snapshots }
@@ -304,12 +397,13 @@ class MangaViewModel(
     }.combine(_filterPreview) { state, preview -> state.copy(filterPreview = preview)
     }.combine(_connectionDiagnostic) { state, diagnostic ->
         state.copy(connectionDiagnostic = diagnostic)
-    }.combine(markedReadMangas) { state, markedRead ->
-        val hiddenUrls = markedRead.mapTo(mutableSetOf()) { it.url }
-        if (hiddenUrls.isEmpty()) state else state.copy(
-            mangaList = state.mangaList.filterNot { it.url in hiddenUrls },
+    }.combine(combine(markedReadMangas, notInterestedMangas) { read, ignored ->
+        (read + ignored).mapTo(mutableSetOf()) { it.url }
+    }) { state, hidden ->
+        if (hidden.isEmpty()) state else state.copy(
+            mangaList = state.mangaList.filterNot { it.url in hidden },
             carouselSections = state.carouselSections.map { section ->
-                section.copy(items = section.items.filterNot { it.url in hiddenUrls })
+                section.copy(items = section.items.filterNot { it.url in hidden })
             }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), BrowseUiState())
@@ -322,6 +416,7 @@ class MangaViewModel(
     private val _isLoadingDetail = MutableStateFlow(false)
     private val _isFavorite = MutableStateFlow(false)
     private val _isMarkedRead = MutableStateFlow(false)
+    private val _isNotInterested = MutableStateFlow(false)
     private val _currentMangaProgress = MutableStateFlow<ProgressEntity?>(null)
 
     private val _detailMalRecommendations = MutableStateFlow<List<MalRecommendationItem>>(emptyList())
@@ -372,11 +467,15 @@ class MangaViewModel(
         .combine(_isMarkedRead) { state, markedRead ->
             state.copy(isMarkedRead = markedRead)
         }
-        .combine(markedReadMangas) { state, hidden ->
-            val hiddenUrls = hidden.mapTo(mutableSetOf()) { it.url }
-            if (hiddenUrls.isEmpty()) state else state.copy(
+        .combine(_isNotInterested) { state, notInterested ->
+            state.copy(isNotInterested = notInterested)
+        }
+        .combine(combine(markedReadMangas, notInterestedMangas) { read, ignored ->
+            (read + ignored).mapTo(mutableSetOf()) { it.url }
+        }) { state, hidden ->
+            if (hidden.isEmpty()) state else state.copy(
                 authorSuggestions = state.authorSuggestions.copy(
-                    items = state.authorSuggestions.items.filterNot { it.url in hiddenUrls }
+                    items = state.authorSuggestions.items.filterNot { it.url in hidden }
                 )
             )
         }
@@ -423,6 +522,12 @@ class MangaViewModel(
             }
         }
         viewModelScope.launch {
+            repository.notInterestedMangas.collect { hidden ->
+                notInterestedUrlsCache = hidden.mapTo(mutableSetOf()) { it.url }
+                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+            }
+        }
+        viewModelScope.launch {
             repository.connectivity.distinctUntilChanged().collect { online ->
                 if (applyFiltersJob?.isActive != true &&
                     ((online && _browseData.value.failure == BrowseFailure.OFFLINE) ||
@@ -463,8 +568,9 @@ class MangaViewModel(
                     repository.loadCatalog(request.query, request.sourceId, request.language, request.yearRange, request.filters)
                 }
                 ensureActive()
+                val hidden = hiddenUrls()
                 _filterPreview.value = FilterPreviewState(request, result.items.count {
-                    it.url !in markedReadUrlsCache &&
+                    it.url !in hidden &&
                         request.filters.matches(it) && matchesYearRange(it.year, request.yearRange, it.description)
                 })
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -731,6 +837,7 @@ class MangaViewModel(
 
     private var detailFavoriteJob: Job? = null
     private var detailMarkedReadJob: Job? = null
+    private var detailNotInterestedJob: Job? = null
     private var detailProgressJob: Job? = null
     private var detailMalJob: Job? = null
 
@@ -741,11 +848,13 @@ class MangaViewModel(
         if (repository.appContext != null) loadDetailSynopsis(manga)
         detailFavoriteJob?.cancel()
         detailMarkedReadJob?.cancel()
+        detailNotInterestedJob?.cancel()
         detailProgressJob?.cancel()
         detailMalJob?.cancel()
         _currentMangaProgress.value = null
         _isFavorite.value = false
         _isMarkedRead.value = manga.url in markedReadUrlsCache
+        _isNotInterested.value = manga.url in notInterestedUrlsCache
         _detailMalRecommendations.value = emptyList()
         detailFavoriteJob = viewModelScope.launch {
             _isLoadingDetail.value = true
@@ -759,6 +868,11 @@ class MangaViewModel(
         detailMarkedReadJob = viewModelScope.launch {
             repository.isMarkedRead(manga.url).collect { marked ->
                 _isMarkedRead.value = marked
+            }
+        }
+        detailNotInterestedJob = viewModelScope.launch {
+            repository.isNotInterested(manga.url).collect { ignored ->
+                _isNotInterested.value = ignored
             }
         }
         detailProgressJob = viewModelScope.launch {
@@ -905,6 +1019,48 @@ class MangaViewModel(
         viewModelScope.launch {
             try {
                 repository.unmarkMangaRead(mangaUrl)
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun toggleNotInterested(manga: MangaModel) {
+        val wasIgnored = if (_detailManga.value?.url == manga.url) {
+            _isNotInterested.value
+        } else {
+            manga.url in notInterestedUrlsCache
+        }
+        val newIgnored = !wasIgnored
+        if (_detailManga.value?.url == manga.url) {
+            _isNotInterested.value = newIgnored
+        }
+        notInterestedUrlsCache = if (newIgnored) notInterestedUrlsCache + manga.url else notInterestedUrlsCache - manga.url
+        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+        viewModelScope.launch {
+            try {
+                if (newIgnored) {
+                    repository.markMangaNotInterested(manga)
+                } else {
+                    repository.unmarkMangaNotInterested(manga.url)
+                }
+            } catch (_: Exception) {
+                if (_detailManga.value?.url == manga.url) {
+                    _isNotInterested.value = wasIgnored
+                }
+                notInterestedUrlsCache = if (wasIgnored) notInterestedUrlsCache + manga.url else notInterestedUrlsCache - manga.url
+                publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+            }
+        }
+    }
+
+    fun restoreNotInterested(mangaUrl: String) {
+        if (_detailManga.value?.url == mangaUrl) {
+            _isNotInterested.value = false
+        }
+        notInterestedUrlsCache = notInterestedUrlsCache - mangaUrl
+        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+        viewModelScope.launch {
+            try {
+                repository.unmarkMangaNotInterested(mangaUrl)
             } catch (_: Exception) {}
         }
     }

@@ -19,6 +19,12 @@ data class HomeSection(
     val position: Int = 0
 )
 
+val HOME_CAROUSEL_LIMIT_STEPS: List<Int> = listOf(50, 100, 200, 300, 500)
+val HOME_CAROUSEL_ALLOWED_COUNTS: Set<Int> = setOf(10, 20, 30) + HOME_CAROUSEL_LIMIT_STEPS
+const val HOME_CAROUSEL_MAX_LIMIT: Int = 500
+
+fun nextHomeCarouselLimit(current: Int): Int? = HOME_CAROUSEL_LIMIT_STEPS.firstOrNull { it > current }
+
 object HomeSections {
     val defaults: List<HomeSection> get() = listOf(
         HomeSection("continue_reading", "Continuar lendo", HomeSectionType.CONTINUE_READING, position = 0),
@@ -30,7 +36,7 @@ object HomeSections {
         .adapter<List<HomeSection>>(Types.newParameterizedType(List::class.java, HomeSection::class.java))
     fun normalize(sections: List<HomeSection>) = sections.distinctBy { it.id }.sortedBy { it.position }.mapIndexed { index, section ->
         section.copy(title = section.title.trim().ifBlank { "Seção" }, position = index,
-            itemCount = section.itemCount.takeIf { it in setOf(10, 20, 30) } ?: 20,
+            itemCount = section.itemCount.takeIf { it in HOME_CAROUSEL_ALLOWED_COUNTS } ?: 20,
             filters = section.filters.copy(filters = section.filters.filters.copy(
                 included = section.filters.filters.included.filter { it in CatalogTaxonomy.byId }.toSet(),
                 excluded = section.filters.filters.excluded.filter { it in CatalogTaxonomy.byId }.toSet())))

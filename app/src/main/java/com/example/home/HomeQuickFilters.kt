@@ -8,15 +8,22 @@ import com.example.source.MangaModel
 data class HomeQuickFilters(
     val sourceId: String = "all",
     val language: String = "all",
-    val genreId: String? = null
+    val genreId: String? = null,
+    val catalogFilters: CatalogFilters = CatalogFilters()
 ) {
-    val isActive get() = sourceId != "all" || language != "all" || genreId != null
-    val classifications get() = CatalogFilters(included = setOfNotNull(genreId))
+    val classifications: CatalogFilters get() =
+        if (genreId != null && genreId !in catalogFilters.excluded) {
+            catalogFilters.copy(included = catalogFilters.included + genreId)
+        } else {
+            catalogFilters
+        }
+
+    val isActive get() = sourceId != "all" || language != "all" || classifications.isActive
 
     fun catalogRequest(section: BrowseFilterRequest): BrowseFilterRequest = section.copy(
         sourceId = if (isActive) sourceId else section.sourceId,
         language = if (isActive) language else section.language,
-        filters = classifications
+        filters = if (isActive) classifications else section.filters
     )
 
     fun matches(manga: MangaModel): Boolean =

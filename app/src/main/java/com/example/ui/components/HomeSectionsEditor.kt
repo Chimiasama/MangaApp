@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -85,8 +86,21 @@ fun HomeSectionsEditor(sections: List<HomeSection>, sources: List<MangaSource>, 
                     OutlinedTextField(draft.title, { draft = draft.copy(title = it) }, label = { Text("Nome da seção") },
                         singleLine = true, modifier = Modifier.fillMaxWidth().testTag("home_section_title"))
                     Text("Quantidade de itens", Modifier.padding(top = 12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(10, 20, 30).forEach { count -> FilterChip(draft.itemCount == count, { draft = draft.copy(itemCount = count) }, label = { Text("$count") }) }
+                    val countOptions = remember(draft.itemCount) {
+                        (listOf(30) + HOME_CAROUSEL_LIMIT_STEPS + listOfNotNull(draft.itemCount.takeIf { it in setOf(10, 20) }))
+                            .distinct().sorted()
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        countOptions.forEach { count ->
+                            FilterChip(
+                                selected = draft.itemCount == count,
+                                onClick = { draft = draft.copy(itemCount = count) },
+                                label = { Text("$count") }
+                            )
+                        }
                     }
                     if (draft.type == HomeSectionType.CATALOG) {
                         Text("Ordenação")

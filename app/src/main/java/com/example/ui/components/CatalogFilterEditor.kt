@@ -37,6 +37,46 @@ fun CatalogFilterEditor(
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("filter_classification_search")
         )
+        Text(
+            text = "1 toque: incluir (+) · 2 toques: excluir (−) · 3 toques: limpar",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp).testTag("filter_tristate_hint")
+        )
+        if (filters.included.isNotEmpty() || filters.excluded.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("filter_active_summary"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                filters.included.mapNotNull(CatalogTaxonomy.byId::get).forEach { option ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onChanged(filters.without(option.id)) },
+                        label = { Text("+ ${option.label}", style = MaterialTheme.typography.labelSmall) },
+                        modifier = Modifier.testTag("filter_summary_include_${option.id}")
+                    )
+                }
+                filters.excluded.mapNotNull(CatalogTaxonomy.byId::get).forEach { option ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onChanged(filters.without(option.id)) },
+                        label = {
+                            Text(
+                                "− ${option.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                textDecoration = TextDecoration.LineThrough
+                            )
+                        },
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier.testTag("filter_summary_exclude_${option.id}")
+                    )
+                }
+            }
+        }
         if (filters.included.size >= 2) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Combinar:", style = MaterialTheme.typography.bodySmall)
@@ -76,11 +116,17 @@ fun CatalogFilterEditor(
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEach { option ->
                     val selection = filters.selection(option.id)
+                    val included = selection == FilterSelection.INCLUDE
                     val excluded = selection == FilterSelection.EXCLUDE
+                    val chipText = when {
+                        included -> "+ ${option.label}"
+                        excluded -> "− ${option.label}"
+                        else -> option.label
+                    }
                     FilterChip(
                         selected = selection != FilterSelection.NEUTRAL,
                         onClick = { onChanged(filters.cycle(option.id)) },
-                        label = { Text(option.label, textDecoration = if (excluded) TextDecoration.LineThrough else TextDecoration.None) },
+                        label = { Text(chipText, textDecoration = if (excluded) TextDecoration.LineThrough else TextDecoration.None) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = if (excluded) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = if (excluded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer

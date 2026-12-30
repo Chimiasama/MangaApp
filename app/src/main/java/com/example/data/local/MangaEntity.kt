@@ -20,7 +20,9 @@ data class MangaEntity(
     @ColumnInfo(defaultValue = "''") val originalLanguage: String = "",
     @ColumnInfo(defaultValue = "'Unknown'") val status: String = "Unknown",
     @ColumnInfo(defaultValue = "0") val isMarkedRead: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val markedReadAt: Long = 0L
+    @ColumnInfo(defaultValue = "0") val markedReadAt: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val isNotInterested: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val notInterestedAt: Long = 0L
 )
 
 /**

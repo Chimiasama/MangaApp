@@ -139,7 +139,9 @@ fun BrowseScreen(
     onDismissFilterPreview: () -> Unit = {},
     onBackFromSearch: (() -> Unit)? = null,
     markedReadUrls: Set<String> = emptySet(),
-    onMarkReadToggle: ((MangaModel) -> Unit)? = null
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null,
+    notInterestedUrls: Set<String> = emptySet(),
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null
 ) {
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
@@ -427,6 +429,7 @@ fun BrowseScreen(
                         visibleError = visibleError,
                         favoriteUrls = favoriteUrls,
                         markedReadUrls = markedReadUrls,
+                        notInterestedUrls = notInterestedUrls,
                         isFilterOrSearchActive = isFilterOrSearchActive,
                         onRefresh = onRefresh,
                         onClear = {
@@ -440,7 +443,8 @@ fun BrowseScreen(
                             onMangaClick(manga)
                         },
                         onFavoriteToggle = onFavoriteToggle,
-                        onMarkReadToggle = onMarkReadToggle
+                        onMarkReadToggle = onMarkReadToggle,
+                        onNotInterestedToggle = onNotInterestedToggle
                     )
                 }
             }
@@ -754,16 +758,19 @@ private fun BrowseResultsGrid(
     visibleError: String?,
     favoriteUrls: Set<String>,
     markedReadUrls: Set<String>,
+    notInterestedUrls: Set<String> = emptySet(),
     isFilterOrSearchActive: Boolean,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
     onMangaClick: (MangaModel) -> Unit,
     onFavoriteToggle: (MangaModel) -> Unit,
-    onMarkReadToggle: ((MangaModel) -> Unit)? = null
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null,
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null
 ) {
     var groupByWork by rememberSaveable { mutableStateOf(false) }
-    val visibleList = remember(state.mangaList, markedReadUrls) {
-        if (markedReadUrls.isEmpty()) state.mangaList else state.mangaList.filterNot { it.url in markedReadUrls }
+    val hiddenUrls = remember(markedReadUrls, notInterestedUrls) { markedReadUrls + notInterestedUrls }
+    val visibleList = remember(state.mangaList, hiddenUrls) {
+        if (hiddenUrls.isEmpty()) state.mangaList else state.mangaList.filterNot { it.url in hiddenUrls }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -864,6 +871,8 @@ private fun BrowseResultsGrid(
                                     onFavoriteToggle = { onFavoriteToggle(manga) },
                                     isMarkedRead = manga.url in markedReadUrls,
                                     onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
+                                    isNotInterested = manga.url in notInterestedUrls,
+                                    onNotInterestedToggle = onNotInterestedToggle?.let { toggle -> { toggle(manga) } },
                                     showSource = true,
                                     modifier = Modifier.width(136.dp)
                                 )
@@ -888,6 +897,8 @@ private fun BrowseResultsGrid(
                         onFavoriteToggle = { onFavoriteToggle(manga) },
                         isMarkedRead = manga.url in markedReadUrls,
                         onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
+                        isNotInterested = manga.url in notInterestedUrls,
+                        onNotInterestedToggle = onNotInterestedToggle?.let { toggle -> { toggle(manga) } },
                         showSource = showSourceBadges
                     )
                 }

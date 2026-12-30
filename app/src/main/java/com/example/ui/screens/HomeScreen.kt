@@ -4,23 +4,33 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.ui.text.style.TextOverflow
-import com.example.home.HomeQuickFilters
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.home.HomeQuickFilters
+import com.example.source.CatalogFilters
+import com.example.source.CatalogTaxonomy
 import com.example.source.MangaModel
+import com.example.ui.components.CatalogFilterEditor
 import com.example.ui.components.MangaCard
 import com.example.ui.viewmodel.HomeUiState
 
@@ -40,11 +50,14 @@ fun HomeScreen(
     progressByUrl: Map<String, com.example.data.local.ProgressEntity> = emptyMap(),
     favoriteUpdateCounts: Map<String, Int> = emptyMap(),
     markedReadUrls: Set<String> = emptySet(),
-    onMarkReadToggle: ((MangaModel) -> Unit)? = null
+    onMarkReadToggle: ((MangaModel) -> Unit)? = null,
+    notInterestedUrls: Set<String> = emptySet(),
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null
 ) {
     val filters = state.quickFilters
     var dimension by rememberSaveable { mutableStateOf("source") }
     var showDimensions by rememberSaveable { mutableStateOf(false) }
+    var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
     val sourceScroll = rememberLazyListState()
     val languageScroll = rememberLazyListState()
     val genreScroll = rememberLazyListState()
@@ -57,11 +70,68 @@ fun HomeScreen(
     val options = when (dimension) { "lang" -> quickLanguages; "genre" -> quickTags; else -> quickSources }
     val selectedValue = when (dimension) { "lang" -> filters.language; "genre" -> filters.genreId ?: "all"; else -> filters.sourceId }
     val hasActiveFilter = filters.isActive
+    val advancedCount = filters.classifications.activeCount
     fun clearFilters() = onQuickFiltersChanged(HomeQuickFilters())
+
+    if (showAdvancedFilters) {
+        var draft by remember(filters.classifications) { mutableStateOf(filters.classifications) }
+        ModalBottomSheet(
+            onDismissRequest = { showAdvancedFilters = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.fillMaxWidth().fillMaxHeight(0.85f).imePadding()) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Text(
+                        "Filtros da tela inicial",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    CatalogFilterEditor(
+                        filters = draft,
+                        onChanged = { draft = it },
+                        showCombine = true
+                    )
+                }
+                Surface(shadowElevation = 4.dp) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { draft = CatalogFilters() },
+                            modifier = Modifier.testTag("home_filters_sheet_clear")
+                        ) {
+                            Text("Limpar")
+                        }
+                        Button(
+                            onClick = {
+                                showAdvancedFilters = false
+                                onQuickFiltersChanged(
+                                    filters.copy(
+                                        genreId = null,
+                                        catalogFilters = draft
+                                    )
+                                )
+                            },
+                            modifier = Modifier.weight(1f).testTag("home_filters_sheet_apply")
+                        ) {
+                            Text(if (draft.activeCount > 0) "Aplicar filtros (${draft.activeCount})" else "Aplicar filtros")
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().testTag("home_screen")) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Explorar", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -73,6 +143,21 @@ fun HomeScreen(
                     modifier = Modifier.testTag("home_clear_filters")
                 ) {
                     Text("Limpar filtros", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            IconButton(
+                onClick = { showAdvancedFilters = true },
+                modifier = Modifier.testTag("home_open_filters_button")
+            ) {
+                BadgedBox(
+                    badge = {
+                        if (advancedCount > 0) Badge { Text("$advancedCount") }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = "Filtros avançados (incluir e excluir gêneros)"
+                    )
                 }
             }
         }
@@ -107,20 +192,70 @@ fun HomeScreen(
                 }
             }
         }
+        val activeIncluded = filters.classifications.included.mapNotNull(CatalogTaxonomy.byId::get)
+        val activeExcluded = filters.classifications.excluded.mapNotNull(CatalogTaxonomy.byId::get)
+        if (activeExcluded.isNotEmpty() || activeIncluded.size > 1) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag("home_active_rules_row"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(activeIncluded, key = { "inc_${it.id}" }) { option ->
+                    InputChip(
+                        selected = true,
+                        onClick = {
+                            val next = filters.classifications.without(option.id)
+                            onQuickFiltersChanged(filters.copy(genreId = null, catalogFilters = next))
+                        },
+                        label = { Text("+ ${option.label}", style = MaterialTheme.typography.labelSmall) },
+                        trailingIcon = { Icon(Icons.Default.Close, "Remover ${option.label}", Modifier.size(14.dp)) }
+                    )
+                }
+                items(activeExcluded, key = { "exc_${it.id}" }) { option ->
+                    InputChip(
+                        selected = true,
+                        onClick = {
+                            val next = filters.classifications.without(option.id)
+                            onQuickFiltersChanged(filters.copy(genreId = null, catalogFilters = next))
+                        },
+                        label = {
+                            Text(
+                                "− ${option.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                textDecoration = TextDecoration.LineThrough
+                            )
+                        },
+                        trailingIcon = { Icon(Icons.Default.Close, "Remover exclusão ${option.label}", Modifier.size(14.dp)) },
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.error,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.error
+                        )
+                    )
+                }
+            }
+        }
         if (hasActiveFilter) {
             val source = (quickSources.firstOrNull { it.first == filters.sourceId }?.second ?: filters.sourceId).removeSuffix(" (API Oficial)")
             val language = quickLanguages.firstOrNull { it.first == filters.language }?.second ?: filters.language
-            val genre = quickTags.firstOrNull { it.first == (filters.genreId ?: "all") }?.second ?: "Todos"
-            Text("Fonte: $source · Idioma: $language · Gênero: $genre",
+            val genreLabel = when {
+                activeIncluded.isEmpty() && activeExcluded.isEmpty() -> "Todos"
+                activeExcluded.isEmpty() -> activeIncluded.joinToString(", ") { it.label }
+                else -> buildList {
+                    if (activeIncluded.isNotEmpty()) add("+ " + activeIncluded.joinToString(", ") { it.label })
+                    add("− " + activeExcluded.joinToString(", ") { it.label })
+                }.joinToString(" · ")
+            }
+            Text("Fonte: $source · Idioma: $language · Gênero: $genreLabel",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag("home_filters_summary"),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
 
         PullToRefreshBox(isRefreshing = state.isLoading, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
+            val hiddenUrls = remember(markedReadUrls, notInterestedUrls) { markedReadUrls + notInterestedUrls }
             val visibleSections = state.sections.mapNotNull { section ->
-                if (markedReadUrls.isEmpty()) section
-                else section.copy(items = section.items.filterNot { it.url in markedReadUrls }).takeIf { it.items.isNotEmpty() }
+                if (hiddenUrls.isEmpty()) section
+                else section.copy(items = section.items.filterNot { it.url in hiddenUrls }).takeIf { it.items.isNotEmpty() }
             }
             LazyColumn(Modifier.fillMaxSize().testTag("home_carousels_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (state.error != null) item {
@@ -146,7 +281,19 @@ fun HomeScreen(
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("carousel_section_${section.id}")) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(section.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = { onMore(section.id) }) { Text("Ver mais") }
+                            if (section.isLoadingMore) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.padding(horizontal = 12.dp).size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else if (section.hasMore) {
+                                TextButton(
+                                    onClick = { onMore(section.id) },
+                                    modifier = Modifier.testTag("carousel_more_${section.id}")
+                                ) {
+                                    Text("Ver mais")
+                                }
+                            }
                         }
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(section.items, key = { it.url }) { manga ->
@@ -166,6 +313,8 @@ fun HomeScreen(
                                     onFavoriteToggle = { onFavoriteToggle(manga) },
                                     isMarkedRead = manga.url in markedReadUrls,
                                     onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
+                                    isNotInterested = manga.url in notInterestedUrls,
+                                    onNotInterestedToggle = onNotInterestedToggle?.let { toggle -> { toggle(manga) } },
                                     badgeText = if (newCount > 0) "+$newCount" else null,
                                     subtitle = subtitle,
                                     progressFraction = progressFraction,

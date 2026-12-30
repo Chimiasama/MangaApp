@@ -41,7 +41,9 @@ class MangaDexSource(
 
     override suspend fun getPopularManga(): List<MangaModel> = getPopularManga("pt-br")
 
-    override suspend fun getPopularManga(language: String): List<MangaModel> = withContext(Dispatchers.IO) {
+    override suspend fun getPopularManga(language: String): List<MangaModel> = getPopularMangaPage(language, limit = 50, offset = 0)
+
+    override suspend fun getPopularMangaPage(language: String, limit: Int, offset: Int): List<MangaModel> = withContext(Dispatchers.IO) {
         val targetLanguages = when (language) {
             "pt-br" -> listOf("pt-br", "pt")
             "en" -> listOf("en")
@@ -53,7 +55,7 @@ class MangaDexSource(
 
         val response = mangaDexCatalogRequest {
             apiService.getMangaList(
-                limit = 50, translatedLanguages = targetLanguages,
+                limit = limit.coerceIn(1, 100), offset = offset.coerceAtLeast(0), translatedLanguages = targetLanguages,
                 orderFollowedCount = "desc", includes = listOf("cover_art", "author")
             )
         }
@@ -62,10 +64,24 @@ class MangaDexSource(
 
     override val filterSupportNote = "MangaDex fornece gêneros, temas, formatos, público editorial, origem e publicação. A classificação depende das etiquetas de cada obra."
 
-    override suspend fun getFilteredCatalog(query: String, language: String, yearRange: String, filters: CatalogFilters): List<MangaModel> = withContext(Dispatchers.IO) {
+    override suspend fun getFilteredCatalog(query: String, language: String, yearRange: String, filters: CatalogFilters): List<MangaModel> =
+        getFilteredCatalogPage(query, language, yearRange, filters, limit = 100, offset = 0)
+
+    override suspend fun getFilteredCatalogPage(
+        query: String,
+        language: String,
+        yearRange: String,
+        filters: CatalogFilters,
+        limit: Int,
+        offset: Int
+    ): List<MangaModel> = withContext(Dispatchers.IO) {
         val bounds = yearRange.split("-").mapNotNull { it.toIntOrNull() }
         val historic = bounds.size == 2 && bounds[0] <= 1900 && bounds[1] <= 1950
-        if (!filters.isActive && !historic) return@withContext getCatalogManga(query, language, yearRange)
+        if (!filters.isActive && !historic) {
+            return@withContext if (offset == 0) getCatalogManga(query, language, yearRange)
+            else if (query.isBlank() && (bounds.size != 2 || bounds[0] > bounds[1])) getPopularMangaPage(language, limit, offset)
+            else emptyList()
+        }
         val wanted = (filters.included - filters.excluded).mapNotNull(CatalogTaxonomy.byId::get)
         val excluded = filters.excluded.mapNotNull(CatalogTaxonomy.byId::get)
         // AND across native API fields is safe for ALL. For ANY across different native fields,
@@ -77,8 +93,9 @@ class MangaDexSource(
         val years: List<Int?> = if (bounds.size == 2 && bounds[0] <= bounds[1]) (bounds[0]..bounds[1]).toList() else listOf(null)
         val languages = when (language) { "all" -> null; "pt-br" -> listOf("pt-br", "pt"); "es" -> listOf("es", "es-la"); else -> listOf(language) }
         val ratingValues = listOf("safe", "suggestive")
-        suspend fun page(year: Int?, offset: Int = 0, chronological: Boolean = false) = catalogApi.getFilteredCatalog(
-            title = query.trim().takeIf { it.isNotEmpty() }, year = year, offset = offset,
+        suspend fun page(year: Int?, pageOffset: Int = 0, chronological: Boolean = false) = catalogApi.getFilteredCatalog(
+            limit = limit.coerceIn(1, 100),
+            title = query.trim().takeIf { it.isNotEmpty() }, year = year, offset = pageOffset.coerceAtLeast(0),
             languages = languages, includedTags = included.mapNotNull { it.mangaDexTagId }.takeIf { it.isNotEmpty() },
             includedMode = if (filters.includeMode == IncludeMode.ALL) "AND" else "OR",
             excludedTags = excluded.mapNotNull { it.mangaDexTagId }.takeIf { it.isNotEmpty() },
@@ -86,13 +103,13 @@ class MangaDexSource(
             originalLanguages = groupValues(FilterGroup.ORIGIN)?.flatMap { if (it == "zh") listOf("zh", "zh-hk") else listOf(it) },
             ratings = ratingValues,
             popularity = if (chronological) null else "desc", orderYear = if (chronological) "asc" else null)
-        if (historic) return@withContext historicMangaDexCatalog(bounds[0], bounds[1]) { offset -> page(null, offset, true) }
+        if (historic) return@withContext if (offset == 0) historicMangaDexCatalog(bounds[0], bounds[1]) { p -> page(null, p, true) } else emptyList()
         val result = mutableListOf<MangaModel>()
         try {
             for ((index, year) in years.withIndex()) {
                 kotlin.coroutines.coroutineContext.ensureActive()
                 if (index > 0) kotlinx.coroutines.delay(350)
-                result += mangaDexCatalogRequest { page(year) }.data.orEmpty().map { it.toMangaModel(baseUrl, id) }
+                result += mangaDexCatalogRequest { page(year, offset) }.data.orEmpty().map { it.toMangaModel(baseUrl, id) }
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) {
