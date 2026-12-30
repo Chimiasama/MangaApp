@@ -70,11 +70,16 @@ class AppIconManagerTest {
         }
         val rafael = AppIconOption.greetingFor(AppIconOption.HUSBAND_BIRTHDAY, calendarOf(2026, 8, 27))!!
         assertTrue(rafael.title.contains("Rafael"))
+        assertTrue(rafael.message.contains("Muitas felicidades"))
 
         val patricia = AppIconOption.greetingFor(AppIconOption.WIFE_BIRTHDAY, calendarOf(2026, 7, 5))!!
         assertTrue(patricia.title.contains("Patricia"))
+        assertTrue(patricia.message.contains("Muitas felicidades"))
         assertTrue(!patricia.title.contains("Patrícia"))
         assertTrue(!patricia.message.contains("Patrícia"))
+
+        val gm = AppIconOption.greetingFor(AppIconOption.GM_DAY, calendarOf(2026, 3, 4))!!
+        assertTrue(gm.message.contains("aventuras"))
 
         val womens = AppIconOption.greetingFor(AppIconOption.WOMENS_DAY, calendarOf(2026, 3, 8))!!
         assertTrue(womens.title.contains("Patricia"))
@@ -90,6 +95,27 @@ class AppIconManagerTest {
 
         val xmas = AppIconOption.greetingFor(AppIconOption.CHRISTMAS, calendarOf(2026, 12, 25))!!
         assertEquals("25/12", xmas.badge)
+    }
+
+    @Test
+    fun `special greeting displays up to 3 openings per day and resets on new key`() {
+        val key = AppIconOption.greetingKey(AppIconOption.WIFE_BIRTHDAY, calendarOf(2026, 7, 5))
+        assertEquals("2026-07-05|wife_birthday", key)
+
+        assertTrue(AppIconOption.shouldShowGreeting(null, 0, key))
+        assertEquals(1, AppIconOption.nextGreetingCount(null, 0, key))
+
+        assertTrue(AppIconOption.shouldShowGreeting(key, 1, key))
+        assertEquals(2, AppIconOption.nextGreetingCount(key, 1, key))
+
+        assertTrue(AppIconOption.shouldShowGreeting(key, 2, key))
+        assertEquals(3, AppIconOption.nextGreetingCount(key, 2, key))
+
+        assertTrue(!AppIconOption.shouldShowGreeting(key, 3, key))
+
+        val nextIconKey = AppIconOption.greetingKey(AppIconOption.RPG_DAY, calendarOf(2026, 7, 5))
+        assertTrue(AppIconOption.shouldShowGreeting(key, 3, nextIconKey))
+        assertEquals(1, AppIconOption.nextGreetingCount(key, 3, nextIconKey))
     }
 
     @Test

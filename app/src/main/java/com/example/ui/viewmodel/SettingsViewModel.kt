@@ -391,6 +391,7 @@ class SettingsViewModel(
     fun setAppIconMode(context: Context, mode: String) {
         viewModelScope.launch {
             preferencesRepository.setAppIconMode(mode)
+            preferencesRepository.resetSpecialGreetingCounter()
             val resolved = com.example.data.icons.AppIconOption.resolveForMode(mode)
             val text = try {
                 val changed = com.example.data.icons.AppIconManager.applyIcon(context.applicationContext, resolved)

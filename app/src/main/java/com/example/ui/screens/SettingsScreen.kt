@@ -41,8 +41,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -132,6 +140,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     var showRulesModal by remember { mutableStateOf(false) }
     var previewGreeting by remember { mutableStateOf<com.example.data.icons.SpecialDayGreeting?>(null) }
+    var showSecretIcons by remember { mutableStateOf(false) }
+    var systemTapCount by remember { mutableIntStateOf(0) }
+    var lastSystemTapMs by remember { mutableLongStateOf(0L) }
 
     previewGreeting?.let { greeting ->
         com.example.ui.components.SpecialDayGreetingDialog(
@@ -242,9 +253,30 @@ fun SettingsScreen(
 
                         themeOptions.forEach { (mode, label) ->
                             val isSelected = state.themeMode == mode
+                            val onThemeClick = {
+                                if (state.themeMode != mode) {
+                                    onThemeModeSelected(mode)
+                                }
+                                if (mode == "SYSTEM") {
+                                    val nowMs = SystemClock.elapsedRealtime()
+                                    val nextCount = if (nowMs - lastSystemTapMs <= 1200L) systemTapCount + 1 else 1
+                                    lastSystemTapMs = nowMs
+                                    if (nextCount >= 5) {
+                                        systemTapCount = 0
+                                        if (!showSecretIcons) {
+                                            showSecretIcons = true
+                                            Toast.makeText(context, "Ícones especiais desbloqueados!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        systemTapCount = nextCount
+                                    }
+                                } else {
+                                    systemTapCount = 0
+                                }
+                            }
                             if (isSelected) {
                                 Button(
-                                    onClick = { onThemeModeSelected(mode) },
+                                    onClick = onThemeClick,
                                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
@@ -264,7 +296,7 @@ fun SettingsScreen(
                                 }
                             } else {
                                 OutlinedButton(
-                                    onClick = { onThemeModeSelected(mode) },
+                                    onClick = onThemeClick,
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
@@ -279,15 +311,23 @@ fun SettingsScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            com.example.ui.components.AppIconSelectorCard(
-                selectedMode = state.appIconMode,
-                onModeSelected = onAppIconModeSelected,
-                onPreviewGreeting = { option ->
-                    previewGreeting = com.example.data.icons.AppIconOption.greetingFor(option)
+            AnimatedVisibility(
+                visible = showSecretIcons,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    com.example.ui.components.AppIconSelectorCard(
+                        selectedMode = state.appIconMode,
+                        onModeSelected = onAppIconModeSelected,
+                        onPreviewGreeting = { option ->
+                            previewGreeting = com.example.data.icons.AppIconOption.greetingFor(option)
+                        },
+                        onHide = { showSecretIcons = false }
+                    )
                 }
-            )
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 

@@ -125,21 +125,19 @@ class MainActivity : ComponentActivity() {
             var pendingGreeting by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf<com.example.data.icons.SpecialDayGreeting?>(null)
             }
-            var pendingGreetingDateKey by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf<String?>(null)
-            }
 
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 val now = java.util.Calendar.getInstance()
-                val todayOption = com.example.data.icons.AppIconOption.resolveForMode(
-                    com.example.data.icons.APP_ICON_MODE_AUTO,
-                    now
-                )
-                val todayKey = com.example.data.icons.AppIconOption.dateKey(now)
-                val lastShown = preferencesRepository.lastSpecialGreetingDate.first()
-                if (todayOption.isSpecialDay && lastShown != todayKey) {
-                    pendingGreeting = com.example.data.icons.AppIconOption.greetingFor(todayOption, now)
-                    pendingGreetingDateKey = todayKey
+                val mode = preferencesRepository.appIconMode.first()
+                val activeOption = com.example.data.icons.AppIconOption.resolveForMode(mode, now)
+                if (activeOption.isSpecialDay) {
+                    val key = com.example.data.icons.AppIconOption.greetingKey(activeOption, now)
+                    val lastKey = preferencesRepository.lastSpecialGreetingDate.first()
+                    val lastCount = preferencesRepository.lastSpecialGreetingCount.first()
+                    if (com.example.data.icons.AppIconOption.shouldShowGreeting(lastKey, lastCount, key)) {
+                        pendingGreeting = com.example.data.icons.AppIconOption.greetingFor(activeOption, now)
+                        preferencesRepository.recordSpecialGreetingShown(key)
+                    }
                 }
             }
 
@@ -154,14 +152,7 @@ class MainActivity : ComponentActivity() {
                     com.example.ui.components.SpecialDayGreetingDialog(
                         greeting = greeting,
                         onDismiss = {
-                            val key = pendingGreetingDateKey
                             pendingGreeting = null
-                            pendingGreetingDateKey = null
-                            if (key != null) {
-                                lifecycleScope.launch {
-                                    preferencesRepository.setLastSpecialGreetingDate(key)
-                                }
-                            }
                         }
                     )
                 }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -81,11 +80,11 @@ fun SpecialDayGreetingDialog(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp)
             ) {
                 Surface(
-                    shape = CircleShape,
-                    border = BorderStroke(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                     tonalElevation = 4.dp,
                     modifier = Modifier
-                        .fillMaxWidth(0.56f)
+                        .fillMaxWidth(0.70f)
                         .aspectRatio(1f)
                 ) {
                     AsyncImage(
@@ -97,7 +96,7 @@ fun SpecialDayGreetingDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(24.dp))
                     )
                 }
 

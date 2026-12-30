@@ -9,6 +9,7 @@ import java.util.Calendar
 import java.util.Locale
 
 const val APP_ICON_MODE_AUTO = "auto"
+const val MAX_SPECIAL_GREETINGS_PER_DAY = 3
 
 data class SpecialDayGreeting(
     val option: AppIconOption,
@@ -63,8 +64,8 @@ enum class AppIconOption(
         label = "Dia do RPG",
         dateLabel = "24/02 · 27/07",
         dates = listOf(2 to 24, 7 to 27),
-        greetingTitle = "Feliz Dia do RPG!",
-        greetingMessage = "Que os dados só rolem 20 natural nas campanhas e aventuras de vocês! 🎲⚔️",
+        greetingTitle = "Hoje é Dia do RPG!",
+        greetingMessage = "Que nunca faltem boas histórias, mesas divertidas e aquele 20 natural na hora certa! Um ótimo dia para Rafael e Patricia! 🎲⚔️",
         previewRes = R.drawable.img_icon_rpg_day
     ),
     GM_DAY(
@@ -73,8 +74,8 @@ enum class AppIconOption(
         label = "Dia do Mestre",
         dateLabel = "04/03",
         dates = listOf(3 to 4),
-        greetingTitle = "Feliz Dia do Mestre, Rafael!",
-        greetingMessage = "Homenagem aos grandes mestres de RPG e ao legado de Gary Gygax. Ótimas sessões e boas histórias! 🐉🎲",
+        greetingTitle = "Hoje é Dia do Mestre de RPG!",
+        greetingMessage = "Para quem cria mundos, prepara encontros e conduz aventuras inesquecíveis: feliz Dia do Mestre, Rafael! Boas sessões e ótimas histórias! 🐉🎲",
         previewRes = R.drawable.img_icon_gm_day
     ),
     WOMENS_DAY(
@@ -183,8 +184,8 @@ enum class AppIconOption(
         label = "Aniversário dela",
         dateLabel = "05/07",
         dates = listOf(7 to 5),
-        greetingTitle = "Feliz aniversário, Patricia!",
-        greetingMessage = "Hoje é dia de celebrar a vida e o sorriso da Patricia! Muitas felicidades e momentos inesquecíveis! 🎂✨",
+        greetingTitle = "Hoje é aniversário de Patricia!",
+        greetingMessage = "Muitas felicidades, muita alegria e tudo de mais lindo para Patricia! Que seu dia seja iluminado, leve e cheio de sorrisos. Parabéns! 🎂✨",
         previewRes = R.drawable.img_icon_wife_birthday
     ),
     FRIENDS_DAY(
@@ -203,8 +204,8 @@ enum class AppIconOption(
         label = "Seu aniversário",
         dateLabel = "27/08",
         dates = listOf(8 to 27),
-        greetingTitle = "Feliz aniversário, Rafael!",
-        greetingMessage = "Parabéns pelo seu dia! Que o novo ciclo venha cheio de saúde, alegria, conquistas e ótimas leituras! 🎂🎉",
+        greetingTitle = "Hoje é aniversário de Rafael!",
+        greetingMessage = "Muitas felicidades, muita alegria, saúde e conquistas para Rafael! Que este novo ciclo traga ótimas aventuras e leituras. Parabéns! 🎂🎉",
         previewRes = R.drawable.img_icon_husband_birthday
     ),
     HALLOWEEN(
@@ -308,6 +309,22 @@ enum class AppIconOption(
             calendar.get(Calendar.DAY_OF_MONTH)
         )
 
+        /** Key combining the calendar day and icon id so switching test icons gets its own 3-open counter. */
+        fun greetingKey(option: AppIconOption, calendar: Calendar = Calendar.getInstance()): String =
+            "${dateKey(calendar)}|${option.id}"
+
+        /** Returns true when the special greeting for [currentKey] has been shown fewer than [maxPerDay] times. */
+        fun shouldShowGreeting(
+            storedKey: String?,
+            storedCount: Int,
+            currentKey: String,
+            maxPerDay: Int = MAX_SPECIAL_GREETINGS_PER_DAY
+        ): Boolean = if (storedKey != currentKey) true else storedCount < maxPerDay
+
+        /** Next persisted count after displaying [currentKey]. */
+        fun nextGreetingCount(storedKey: String?, storedCount: Int, currentKey: String): Int =
+            if (storedKey != currentKey) 1 else storedCount + 1
+
         /** Builds the celebratory opening greeting for [option], tailoring copy for multi-day dates. */
         fun greetingFor(option: AppIconOption, calendar: Calendar = Calendar.getInstance()): SpecialDayGreeting? {
             val baseTitle = option.greetingTitle ?: return null
@@ -319,7 +336,7 @@ enum class AppIconOption(
                 option == NEW_YEAR && month == 12 && day == 31 ->
                     "Que a virada traga saúde, paz, boas risadas e muitos momentos lindos para Rafael e Patricia! 🥂✨"
                 option == RPG_DAY && month == 7 && day == 27 ->
-                    "Feliz Gygax Day, Rafael! Celebrando o nascimento do criador do D&D — que seus dados só rolem 20 natural! 🎲⚔️"
+                    "Hoje é Gygax Day — Dia do RPG! Homenagem ao criador do D&D e a todo mundo que ama viver grandes aventuras. Que os dados rolem 20 natural! 🎲⚔️"
                 else -> baseMessage
             }
             val badge = when {

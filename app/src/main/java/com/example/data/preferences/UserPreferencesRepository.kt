@@ -132,6 +132,7 @@ class UserPreferencesRepository(private val context: Context) {
         val EXPORT_TREE_URI = stringPreferencesKey("export_tree_uri")
         val APP_ICON_MODE = stringPreferencesKey("app_icon_mode")
         val LAST_SPECIAL_GREETING_DATE = stringPreferencesKey("last_special_greeting_date")
+        val LAST_SPECIAL_GREETING_COUNT = intPreferencesKey("last_special_greeting_count")
     }
 
     val cachedNsfw: Boolean get() = false
@@ -180,8 +181,32 @@ class UserPreferencesRepository(private val context: Context) {
         prefs[LAST_SPECIAL_GREETING_DATE]
     }
 
+    val lastSpecialGreetingCount: Flow<Int> = context.dataStore.data.map { prefs ->
+        prefs[LAST_SPECIAL_GREETING_COUNT] ?: 0
+    }
+
     suspend fun setLastSpecialGreetingDate(dateKey: String) {
-        context.dataStore.edit { it[LAST_SPECIAL_GREETING_DATE] = dateKey }
+        context.dataStore.edit { prefs ->
+            prefs[LAST_SPECIAL_GREETING_DATE] = dateKey
+            prefs[LAST_SPECIAL_GREETING_COUNT] = 1
+        }
+    }
+
+    suspend fun recordSpecialGreetingShown(greetingKey: String) {
+        context.dataStore.edit { prefs ->
+            val currentKey = prefs[LAST_SPECIAL_GREETING_DATE]
+            val currentCount = prefs[LAST_SPECIAL_GREETING_COUNT] ?: 0
+            prefs[LAST_SPECIAL_GREETING_DATE] = greetingKey
+            prefs[LAST_SPECIAL_GREETING_COUNT] =
+                com.example.data.icons.AppIconOption.nextGreetingCount(currentKey, currentCount, greetingKey)
+        }
+    }
+
+    suspend fun resetSpecialGreetingCounter() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(LAST_SPECIAL_GREETING_DATE)
+            prefs.remove(LAST_SPECIAL_GREETING_COUNT)
+        }
     }
 
     val readerMode: Flow<String> = context.dataStore.data.map { prefs ->
