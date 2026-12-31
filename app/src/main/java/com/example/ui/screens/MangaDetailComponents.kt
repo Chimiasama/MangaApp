@@ -266,12 +266,29 @@ internal fun ChapterRowItem(
             }
 
             if (chapter.isUnavailable) {
-                Icon(
-                    imageVector = Icons.Default.Block,
-                    contentDescription = "Indisponível por DMCA",
-                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .background(
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Block,
+                        contentDescription = "Indisponível por DMCA",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "DMCA",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 return@Row
             }
 

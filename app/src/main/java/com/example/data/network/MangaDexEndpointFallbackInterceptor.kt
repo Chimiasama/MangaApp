@@ -26,8 +26,10 @@ class MangaDexEndpointFallbackInterceptor(
             return chain.proceed(originalRequest)
         }
 
-        // Avoid redirecting /at-home/ chapter server allocation requests to dev sandbox, as api.mangadex.dev does not host production At-Home chapter nodes
-        if (originalUrl.encodedPath.contains("/at-home/")) {
+        // Avoid redirecting /at-home/ or /feed chapter requests to the dev sandbox:
+        // api.mangadex.dev has a stale database missing production At-Home nodes, recent chapters,
+        // and DMCA removal flags (it returns isUnavailable=false for removed chapters).
+        if (originalUrl.encodedPath.contains("/at-home/") || originalUrl.encodedPath.endsWith("/feed")) {
             return chain.proceed(originalRequest)
         }
 

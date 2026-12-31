@@ -181,13 +181,47 @@ class MangaDexEndpointFallbackTest {
             .build()
 
         val request = Request.Builder()
-            .url("https://api.mangadex.org/manga/123/feed")
+            .url("https://api.mangadex.org/manga?limit=5")
             .build()
 
         client.newCall(request).execute().use { response ->
             assertEquals(200, response.code)
             // Should route directly to fallback host without hitting primary
             assertEquals(listOf("api.mangadex.dev"), requestedHosts)
+        }
+    }
+
+    @Test
+    fun `chapter feed endpoints are never redirected to api mangadex dev`() {
+        MangaDexEndpointManager.markPrimaryFailure("Temporary outage")
+        assertTrue(MangaDexEndpointManager.isFallbackActive())
+
+        val requestedHosts = mutableListOf<String>()
+        val mockBackend = Interceptor { chain ->
+            val req = chain.request()
+            requestedHosts.add(req.url.host)
+            Response.Builder()
+                .request(req)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body("""{"result":"ok","data":[]}""".toResponseBody("application/json".toMediaTypeOrNull()))
+                .build()
+        }
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(MangaDexEndpointFallbackInterceptor(MangaDexEndpointManager))
+            .addInterceptor(mockBackend)
+            .build()
+
+        val request = Request.Builder()
+            .url("https://api.mangadex.org/manga/32fdfe9b-6e11-4a13-9e36-dcd8ea77b4e4/feed?includeUnavailable=1")
+            .build()
+
+        client.newCall(request).execute().use { response ->
+            assertEquals(200, response.code)
+            // /feed MUST remain on api.mangadex.org so DMCA isUnavailable flags and recent chapters stay accurate
+            assertEquals(listOf("api.mangadex.org"), requestedHosts)
         }
     }
 

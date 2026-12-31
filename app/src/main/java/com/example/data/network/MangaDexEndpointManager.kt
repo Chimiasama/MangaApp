@@ -44,11 +44,8 @@ object MangaDexEndpointManager {
     }
 
     fun markFallbackSuccess() {
-        // Keep fallback active for the cooldown duration to prevent flip-flopping
-        if (preferFallback.get()) {
-            val until = System.currentTimeMillis() + COOLDOWN_MS
-            fallbackActiveUntil.set(until)
-        }
+        // Do not extend fallbackActiveUntil here: resetting the cooldown on every successful
+        // fallback request keeps the app trapped on the stale dev endpoint while the user browses.
     }
 
     fun reset() {
