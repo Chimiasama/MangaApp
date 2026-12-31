@@ -37,14 +37,27 @@ fun ReaderPageNavigation(index: Int, count: Int, previousEnabled: Boolean, nextE
         }
         Box(Modifier.weight(1f)) {
             val color = MaterialTheme.colorScheme.primary
-            Slider(value = if (dragging) dragValue else index.toFloat(),
-                onValueChange = { dragValue = it; onSelected(it.roundToInt().coerceIn(0, (count - 1).coerceAtLeast(0))) },
-                enabled = count > 1, valueRange = 0f..(count - 1).coerceAtLeast(1).toFloat(), interactionSource = source,
+            val maxIndex = (count - 1).coerceAtLeast(1).toFloat()
+            val sliderState = remember(maxIndex) {
+                SliderState(value = index.toFloat().coerceIn(0f, maxIndex), trackRange = 0f..maxIndex)
+            }
+            LaunchedEffect(index, dragging, maxIndex) {
+                if (!dragging) {
+                    sliderState.value = index.toFloat().coerceIn(0f, maxIndex)
+                }
+            }
+            Slider(state = sliderState,
+                onValueChange = {
+                    sliderState.value = it
+                    dragValue = it
+                    onSelected(it.roundToInt().coerceIn(0, (count - 1).coerceAtLeast(0)))
+                },
+                enabled = count > 1, interactionSource = source,
                 thumb = { Box(Modifier.size(10.dp).background(color, CircleShape)) },
                 track = { state ->
                     Canvas(Modifier.fillMaxWidth().height(4.dp)) {
                         drawLine(Color.White.copy(alpha = .3f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height)
-                        val fraction = state.value / (count - 1).coerceAtLeast(1)
+                        val fraction = state.value / maxIndex
                         drawLine(color, Offset(0f, size.height / 2), Offset(size.width * fraction, size.height / 2), size.height)
                     }
                 }, modifier = Modifier.testTag("reader_page_slider"))

@@ -7,7 +7,7 @@ plugins {
 
 android {
   namespace = "com.example"
-  compileSdk { version = release(36) { minorApiLevel = 1 } }
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
 
   defaultConfig {
     applicationId = "com.aistudio.mangareader.kmvpxz"
@@ -21,11 +21,15 @@ android {
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      val keystorePath =
+        providers.environmentVariable("KEYSTORE_PATH").orElse("${rootDir}/my-upload-key.jks").get()
+      val keystoreFile = file(keystorePath)
+      if (keystoreFile.exists()) {
+        storeFile = keystoreFile
+        storePassword = providers.environmentVariable("STORE_PASSWORD").orNull
+        keyAlias = providers.environmentVariable("KEY_ALIAS").orElse("upload").get()
+        keyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -41,7 +45,10 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      val releaseSigning = signingConfigs.getByName("release")
+      if (releaseSigning.storeFile != null) {
+        signingConfig = releaseSigning
+      }
     }
     debug { signingConfig = signingConfigs.getByName("debugConfig") }
   }
@@ -53,7 +60,7 @@ android {
   }
   // Split release APKs by CPU architecture only when requested (e.g. GitHub Releases),
   // keeping default/debug/emulator builds universal with x86_64 included.
-  if (providers.gradleProperty("splitApks").orNull == "true") {
+  if (providers.gradleProperty("splitApks").map(String::toBoolean).getOrElse(false)) {
     splits {
       abi {
         isEnable = true
@@ -64,8 +71,8 @@ android {
     }
   }
   compileOptions {
-    sourceCompatibility = JavaVersion.VERSION_11
-    targetCompatibility = JavaVersion.VERSION_11
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
   }
   buildFeatures {
     compose = true
@@ -96,18 +103,18 @@ dependencies {
   implementation(libs.jsoup)
   implementation(libs.converter.moshi)
   implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.mlkit.translate)
   implementation(libs.mlkit.language.id)
   implementation(libs.okhttp)
   implementation(libs.retrofit)
+  testImplementation(platform(libs.androidx.compose.bom))
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
-  testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-  testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+  testImplementation(libs.mockwebserver)
+  testImplementation(libs.okhttp.tls)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
@@ -121,11 +128,11 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
-  "ksp"(libs.androidx.room.compiler)
-  "ksp"(libs.moshi.kotlin.codegen)
+  ksp(libs.androidx.room.compiler)
+  ksp(libs.moshi.kotlin.codegen)
 }
 
 // Remote-source checks are explicit; the normal test suite never depends on third-party uptime.
 if (providers.gradleProperty("liveSources").orNull == "true") {
-  android.sourceSets.getByName("test").kotlin.srcDir("src/liveTest/java")
+  android.sourceSets.getByName("test").kotlin.directories.add("src/liveTest/java")
 }
