@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
@@ -182,7 +183,9 @@ internal fun ChapterRowItem(
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(8.dp))
             .then(
-                if (isSelectionMode) {
+                if (chapter.isUnavailable) {
+                    Modifier.clickable(onClick = onChapterClick)
+                } else if (isSelectionMode) {
                     Modifier.clickable(onClick = onToggleSelect)
                 } else {
                     Modifier.pointerInput(chapter.id) {
@@ -195,7 +198,9 @@ internal fun ChapterRowItem(
             )
             .testTag("chapter_item_${chapter.id}"),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
+            containerColor = if (chapter.isUnavailable) {
+                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.22f)
+            } else if (isSelected) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
             } else if (isCurrentReading) {
                 MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
@@ -211,7 +216,7 @@ internal fun ChapterRowItem(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isSelectionMode) {
+            if (isSelectionMode && !chapter.isUnavailable) {
                 Checkbox(
                     checked = isSelected,
                     onCheckedChange = { onToggleSelect() },
@@ -223,7 +228,15 @@ internal fun ChapterRowItem(
             }
 
             Column(modifier = Modifier.weight(1f)) {
-                if (isRead) {
+                if (chapter.isUnavailable) {
+                    Text(
+                        text = "Indisponível (DMCA)",
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("chapter_unavailable_${chapter.id}")
+                    )
+                } else if (isRead) {
                     Text(
                         text = "✓ Lido",
                         color = MaterialTheme.colorScheme.primary,
@@ -234,9 +247,13 @@ internal fun ChapterRowItem(
                 }
                 Text(
                     text = formatChapterTitle(chapter.title),
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (chapter.isUnavailable) FontWeight.Normal else FontWeight.SemiBold,
                     fontSize = 14.sp,
-                    color = if (isCurrentReading || isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    color = when {
+                        chapter.isUnavailable -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isCurrentReading || isSelected -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
                 )
                 if (chapter.dateUpload.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(2.dp))
@@ -246,6 +263,16 @@ internal fun ChapterRowItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+
+            if (chapter.isUnavailable) {
+                Icon(
+                    imageVector = Icons.Default.Block,
+                    contentDescription = "Indisponível por DMCA",
+                    tint = MaterialTheme.colorScheme.error.copy(alpha = 0.75f),
+                    modifier = Modifier.size(18.dp)
+                )
+                return@Row
             }
 
             // Read status is independent of download status.
@@ -362,6 +389,138 @@ internal fun getChunkTitle(chunk: List<ChapterModel>, sortAscending: Boolean, ch
         if (firstStr == lastStr) "Capítulo $firstStr" else "Capítulos $firstStr a $lastStr"
     } else {
         "Grupo ${chunkIndex + 1} (${chunk.size} capítulos)"
+    }
+}
+
+internal sealed interface ChapterDisplayEntry {
+    val key: String
+    val chapters: List<ChapterModel>
+
+    data class AvailableChunk(
+        override val key: String,
+        override val chapters: List<ChapterModel>,
+        val chunkIndex: Int,
+        val totalChunks: Int
+    ) : ChapterDisplayEntry
+
+    data class UnavailableGroup(
+        override val key: String,
+        override val chapters: List<ChapterModel>
+    ) : ChapterDisplayEntry
+}
+
+/**
+ * Splits a sorted chapter list into consecutive available chunks (up to [chunkSize] each)
+ * and consecutive unavailable/DMCA blocks so removed chapters never clutter the list.
+ */
+internal fun buildChapterDisplayEntries(
+    sortedChapters: List<ChapterModel>,
+    chunkSize: Int = 50
+): List<ChapterDisplayEntry> {
+    if (sortedChapters.isEmpty()) return emptyList()
+    val rawRuns = mutableListOf<Pair<Boolean, List<ChapterModel>>>()
+    var currentUnavailable = sortedChapters.first().isUnavailable
+    var currentRun = mutableListOf<ChapterModel>()
+    for (ch in sortedChapters) {
+        if (ch.isUnavailable != currentUnavailable) {
+            rawRuns.add(currentUnavailable to currentRun)
+            currentUnavailable = ch.isUnavailable
+            currentRun = mutableListOf()
+        }
+        currentRun.add(ch)
+    }
+    if (currentRun.isNotEmpty()) rawRuns.add(currentUnavailable to currentRun)
+
+    val availableTotal = rawRuns.filterNot { it.first }.sumOf { (_, run) -> (run.size + chunkSize - 1) / chunkSize }
+    var availableIndex = 0
+    return rawRuns.flatMapIndexed { runIdx, (unavailable, run) ->
+        if (unavailable) {
+            val firstId = run.first().id
+            val lastId = run.last().id
+            listOf(ChapterDisplayEntry.UnavailableGroup("dmca_${runIdx}_${firstId}_$lastId", run))
+        } else {
+            run.chunked(chunkSize).map { chunk ->
+                val idx = availableIndex++
+                ChapterDisplayEntry.AvailableChunk("avail_${idx}_${chunk.first().id}", chunk, idx, availableTotal)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UnavailableChapterGroupHeader(
+    chapters: List<ChapterModel>,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit
+) {
+    val firstStr = formatChapterNumDisplay(chapters.first().chapterNumber)
+    val lastStr = formatChapterNumDisplay(chapters.last().chapterNumber)
+    val title = if (chapters.size == 1 || firstStr == lastStr) {
+        "Capítulo $firstStr"
+    } else {
+        "Capítulos $firstStr a $lastStr"
+    }
+    val subtitle = if (chapters.size == 1) {
+        "1 capítulo indisponível (DMCA / removido)"
+    } else {
+        "${chapters.size} capítulos indisponíveis (DMCA / removidos)"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 5.dp)
+            .clickable(onClick = onToggleExpand)
+            .testTag("dmca_group_header_$title"),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = if (isExpanded) 0.42f else 0.28f)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Block,
+                    contentDescription = "Indisponíveis por DMCA",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleExpand,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (isExpanded) "Recolher" else "Expandir",
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
 }
 

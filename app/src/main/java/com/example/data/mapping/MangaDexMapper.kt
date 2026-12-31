@@ -251,7 +251,8 @@ object MangaDexMapper {
             chapterUrl = entity.chapterUrl,
             chapterNumber = entity.chapterNumber,
             dateUpload = entity.dateUpload,
-            language = entity.language
+            language = entity.language,
+            isUnavailable = dto.attributes?.isUnavailable == true
         )
     }
 

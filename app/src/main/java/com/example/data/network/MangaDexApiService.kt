@@ -44,6 +44,7 @@ interface MangaDexApiService {
         @Query("translatedLanguage[]") translatedLanguages: List<String>? = null,
         @Query("order[chapter]") orderChapter: String = "desc",
         @Query("contentRating[]") contentRatings: List<String> = listOf("safe", "suggestive"),
+        @Query("includeUnavailable") includeUnavailable: Int? = null,
         @Header("User-Agent") userAgent: String = MangaDexApiConfig.USER_AGENT
     ): MangaDexChapterFeedResponse
 

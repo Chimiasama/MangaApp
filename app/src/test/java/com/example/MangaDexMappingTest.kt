@@ -207,6 +207,7 @@ class MangaDexMappingTest {
                 translatedLanguages: List<String>?,
                 orderChapter: String,
                 contentRatings: List<String>,
+                includeUnavailable: Int?,
                 userAgent: String
             ): MangaDexChapterFeedResponse {
                 return MangaDexChapterFeedResponse(
@@ -294,7 +295,7 @@ class MangaDexMappingTest {
 
             override suspend fun getChapterFeed(
                 mangaId: String, limit: Int, offset: Int, translatedLanguages: List<String>?,
-                orderChapter: String, contentRatings: List<String>, userAgent: String
+                orderChapter: String, contentRatings: List<String>, includeUnavailable: Int?, userAgent: String
             ): MangaDexChapterFeedResponse {
                 val isPt = translatedLanguages?.contains("pt-br") == true
                 val isEn = translatedLanguages?.contains("en") == true

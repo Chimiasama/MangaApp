@@ -134,6 +134,8 @@ fun MangaDetailScreen(
         else -> "pt-br"
     }
     val visibleChapters = state.chapters.filter { com.example.source.ChapterLanguage.matches(it.language, effectiveLanguage) }
+    val availableChapters = remember(visibleChapters) { visibleChapters.filterNot { it.isUnavailable } }
+    val unavailableCount = visibleChapters.size - availableChapters.size
     val context = LocalContext.current
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
@@ -158,26 +160,29 @@ fun MangaDetailScreen(
         }
     }
 
-    val chapterChunks = remember(sortedChapters) {
-        sortedChapters.chunked(50)
+    val displayEntries = remember(sortedChapters) {
+        buildChapterDisplayEntries(sortedChapters, chunkSize = 50)
+    }
+
+    val availableChunks = remember(displayEntries) {
+        displayEntries.filterIsInstance<ChapterDisplayEntry.AvailableChunk>()
     }
 
     var expandedGroups by remember(manga.url, visibleChapters.size, sortAscending, isGroupingEnabled) {
         val initialSet = mutableSetOf<Int>()
-        if (sortedChapters.size <= 50) {
+        if (availableChunks.size == 1) {
             initialSet.add(0)
-        } else {
+        } else if (availableChunks.isNotEmpty()) {
             val progressChapterId = state.readingProgress?.chapterId
-            val activeChunkIndex = if (progressChapterId != null) {
-                chapterChunks.indexOfFirst { chunk -> chunk.any { it.id == progressChapterId } }
-            } else -1
-            if (activeChunkIndex != -1) {
-                initialSet.add(activeChunkIndex)
-            } else {
-                initialSet.add(0)
-            }
+            val activeChunk = if (progressChapterId != null) {
+                availableChunks.firstOrNull { entry -> entry.chapters.any { it.id == progressChapterId } }
+            } else null
+            initialSet.add(activeChunk?.chunkIndex ?: 0)
         }
         mutableStateOf(initialSet.toSet())
+    }
+    var expandedDmcaGroups by remember(manga.url, visibleChapters.size, sortAscending) {
+        mutableStateOf(emptySet<String>())
     }
 
     Box(
@@ -465,7 +470,7 @@ fun MangaDetailScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                val continueChapter = visibleChapters.find { it.id == progress.chapterId }
+                                val continueChapter = availableChapters.find { it.id == progress.chapterId }
                                 if (continueChapter != null) {
                                     Button(
                                         onClick = { onChapterClick(continueChapter) },
@@ -480,9 +485,9 @@ fun MangaDetailScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(16.dp))
-                    } else if (visibleChapters.isNotEmpty()) {
+                    } else if (availableChapters.isNotEmpty()) {
                         // Banner de início direto para novos leitores
-                        val firstChapter = visibleChapters.minBy { it.chapterNumber }
+                        val firstChapter = availableChapters.minBy { it.chapterNumber }
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
                             shape = RoundedCornerShape(12.dp),
@@ -663,7 +668,7 @@ fun MangaDetailScreen(
                                 ) {
                                     OutlinedButton(
                                         onClick = {
-                                            selectedChapterIds = visibleChapters.map { it.id }.toSet()
+                                            selectedChapterIds = availableChapters.map { it.id }.toSet()
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                         modifier = Modifier.weight(1f)
@@ -682,7 +687,7 @@ fun MangaDetailScreen(
                                     Button(
                                         enabled = !isEnqueueingDownloads,
                                         onClick = {
-                                            val selectedList = visibleChapters.filter { it.id in selectedChapterIds }
+                                            val selectedList = availableChapters.filter { it.id in selectedChapterIds }
                                             if (selectedList.isNotEmpty()) {
                                                 onDownloadMultipleChapters(selectedList)
                                                 Toast.makeText(
@@ -721,7 +726,7 @@ fun MangaDetailScreen(
                                 OutlinedButton(
                                     enabled = selectedChapterIds.isNotEmpty(),
                                     onClick = {
-                                        val target = visibleChapters
+                                        val target = availableChapters
                                             .filter { it.id in selectedChapterIds }
                                             .maxByOrNull { it.chapterNumber }
                                         if (target != null) {
@@ -752,7 +757,11 @@ fun MangaDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (state.chapterError != null || state.isLoading) "Capítulos" else "Capítulos (${visibleChapters.size})",
+                                    text = when {
+                                        state.chapterError != null || state.isLoading -> "Capítulos"
+                                        unavailableCount > 0 -> "Capítulos (${availableChapters.size} · $unavailableCount indisp.)"
+                                        else -> "Capítulos (${availableChapters.size})"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -853,7 +862,7 @@ fun MangaDetailScreen(
                                         Button(
                                             enabled = !isEnqueueingDownloads,
                                             onClick = {
-                                                val unDownloaded = visibleChapters.filter { ch ->
+                                                val unDownloaded = availableChapters.filter { ch ->
                                                     downloads.none { it.chapterId == ch.id && it.downloadState == DownloadEntity.STATE_COMPLETED }
                                                 }
                                                 if (unDownloaded.isNotEmpty()) {
@@ -984,17 +993,17 @@ fun MangaDetailScreen(
                                         if (isGroupingEnabled && chapterSearchQuery.isBlank()) {
                                             TextButton(
                                                 onClick = {
-                                                    expandedGroups = if (expandedGroups.size == chapterChunks.size) {
+                                                    expandedGroups = if (expandedGroups.size == availableChunks.size) {
                                                         emptySet()
                                                     } else {
-                                                        chapterChunks.indices.toSet()
+                                                        availableChunks.map { it.chunkIndex }.toSet()
                                                     }
                                                 },
                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                                 modifier = Modifier.testTag("toggle_all_groups_button")
                                             ) {
                                                 Text(
-                                                    text = if (expandedGroups.size == chapterChunks.size) "Recolher Todos" else "Expandir Todos",
+                                                    text = if (expandedGroups.size == availableChunks.size) "Recolher Todos" else "Expandir Todos",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.primary
@@ -1152,68 +1161,118 @@ fun MangaDetailScreen(
                         )
                     }
                 }
-            } else if (isGroupingEnabled && chapterSearchQuery.isBlank() && sortedChapters.size > 20) {
-                // Modo Agrupado de 50 em 50
-                chapterChunks.forEachIndexed { chunkIndex, chunk ->
-                    val isExpanded = expandedGroups.contains(chunkIndex)
-                    val hasReadingProgress = chunk.any { it.id == state.readingProgress?.chapterId }
-                    val allDownloaded = chunk.isNotEmpty() && chunk.all { ch ->
-                        downloads.any { it.chapterId == ch.id && it.downloadState == DownloadEntity.STATE_COMPLETED }
-                    }
-                    val allSelectedInGroup = chunk.isNotEmpty() && chunk.all { it.id in selectedChapterIds }
-
-                    item(key = "group_header_$chunkIndex") {
-                        ChapterGroupHeader(
-                            groupTitle = getChunkTitle(chunk, sortAscending, chunkIndex, chapterChunks.size),
-                            chapterCount = chunk.size,
-                            isExpanded = isExpanded,
-                            hasReadingProgress = hasReadingProgress,
-                            allDownloaded = allDownloaded,
-                            isSelectionMode = isSelectionMode,
-                            allSelectedInGroup = allSelectedInGroup,
-                            onToggleExpand = {
-                                expandedGroups = if (isExpanded) {
-                                    expandedGroups - chunkIndex
-                                } else {
-                                    expandedGroups + chunkIndex
-                                }
-                            },
-                            onToggleSelectGroup = {
-                                val chunkIds = chunk.map { it.id }.toSet()
-                                selectedChapterIds = if (allSelectedInGroup) {
-                                    selectedChapterIds - chunkIds
-                                } else {
-                                    selectedChapterIds + chunkIds
+            } else if (chapterSearchQuery.isBlank() && ((isGroupingEnabled && availableChapters.size > 20) || unavailableCount > 0)) {
+                // Modo Agrupado: blocos de capítulos disponíveis + blocos recolhidos de capítulos indisponíveis (DMCA)
+                val shouldChunkAvailable = isGroupingEnabled && availableChapters.size > 20
+                displayEntries.forEach { entry ->
+                    when (entry) {
+                        is ChapterDisplayEntry.UnavailableGroup -> {
+                            val isExpanded = expandedDmcaGroups.contains(entry.key)
+                            item(key = entry.key) {
+                                UnavailableChapterGroupHeader(
+                                    chapters = entry.chapters,
+                                    isExpanded = isExpanded,
+                                    onToggleExpand = {
+                                        expandedDmcaGroups = if (isExpanded) {
+                                            expandedDmcaGroups - entry.key
+                                        } else {
+                                            expandedDmcaGroups + entry.key
+                                        }
+                                    }
+                                )
+                            }
+                            if (isExpanded) {
+                                items(entry.chapters, key = { it.id }) { chapter ->
+                                    ChapterRowItem(
+                                        chapter = chapter,
+                                        isCurrentReading = false,
+                                        isRead = false,
+                                        onToggleRead = {},
+                                        downloadRecord = null,
+                                        isSelectionMode = false,
+                                        isSelected = false,
+                                        onToggleSelect = {},
+                                        onChapterClick = {
+                                            Toast.makeText(
+                                                context,
+                                                "Capítulo indisponível (removido por DMCA na fonte)",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        onLongPress = {},
+                                        onDownloadChapter = {},
+                                        onDeleteDownload = {}
+                                    )
                                 }
                             }
-                        )
-                    }
+                        }
 
-                    if (isExpanded) {
-                        items(chunk, key = { it.id }) { chapter ->
-                            ChapterRowItem(
-                                chapter = chapter,
-                                isCurrentReading = state.readingProgress?.chapterId == chapter.id,
-                                isRead = chapter.id in state.readChapterIds,
-                                onToggleRead = { onChapterReadChanged(chapter, chapter.id !in state.readChapterIds) },
-                                downloadRecord = downloads.find { it.chapterId == chapter.id },
-                                isSelectionMode = isSelectionMode,
-                                isSelected = selectedChapterIds.contains(chapter.id),
-                                onToggleSelect = {
-                                    selectedChapterIds = if (selectedChapterIds.contains(chapter.id)) {
-                                        selectedChapterIds - chapter.id
-                                    } else {
-                                        selectedChapterIds + chapter.id
-                                    }
-                                },
-                                onChapterClick = { onChapterClick(chapter) },
-                                onLongPress = {
-                                    isSelectionMode = true
-                                    selectedChapterIds = setOf(chapter.id)
-                                },
-                                onDownloadChapter = { onDownloadChapter(chapter) },
-                                onDeleteDownload = { onDeleteDownload(chapter.id) }
-                            )
+                        is ChapterDisplayEntry.AvailableChunk -> {
+                            val chunk = entry.chapters
+                            val showHeader = shouldChunkAvailable
+                            val isExpanded = !showHeader || expandedGroups.contains(entry.chunkIndex)
+                            val hasReadingProgress = chunk.any { it.id == state.readingProgress?.chapterId }
+                            val allDownloaded = chunk.isNotEmpty() && chunk.all { ch ->
+                                downloads.any { it.chapterId == ch.id && it.downloadState == DownloadEntity.STATE_COMPLETED }
+                            }
+                            val allSelectedInGroup = chunk.isNotEmpty() && chunk.all { it.id in selectedChapterIds }
+
+                            if (showHeader) {
+                                item(key = "group_header_${entry.key}") {
+                                    ChapterGroupHeader(
+                                        groupTitle = getChunkTitle(chunk, sortAscending, entry.chunkIndex, entry.totalChunks),
+                                        chapterCount = chunk.size,
+                                        isExpanded = isExpanded,
+                                        hasReadingProgress = hasReadingProgress,
+                                        allDownloaded = allDownloaded,
+                                        isSelectionMode = isSelectionMode,
+                                        allSelectedInGroup = allSelectedInGroup,
+                                        onToggleExpand = {
+                                            expandedGroups = if (isExpanded) {
+                                                expandedGroups - entry.chunkIndex
+                                            } else {
+                                                expandedGroups + entry.chunkIndex
+                                            }
+                                        },
+                                        onToggleSelectGroup = {
+                                            val chunkIds = chunk.map { it.id }.toSet()
+                                            selectedChapterIds = if (allSelectedInGroup) {
+                                                selectedChapterIds - chunkIds
+                                            } else {
+                                                selectedChapterIds + chunkIds
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (isExpanded) {
+                                items(chunk, key = { it.id }) { chapter ->
+                                    ChapterRowItem(
+                                        chapter = chapter,
+                                        isCurrentReading = state.readingProgress?.chapterId == chapter.id,
+                                        isRead = chapter.id in state.readChapterIds,
+                                        onToggleRead = { onChapterReadChanged(chapter, chapter.id !in state.readChapterIds) },
+                                        downloadRecord = downloads.find { it.chapterId == chapter.id },
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = selectedChapterIds.contains(chapter.id),
+                                        onToggleSelect = {
+                                            selectedChapterIds = if (selectedChapterIds.contains(chapter.id)) {
+                                                selectedChapterIds - chapter.id
+                                            } else {
+                                                selectedChapterIds + chapter.id
+                                            }
+                                        },
+                                        onChapterClick = { onChapterClick(chapter) },
+                                        onLongPress = {
+                                            isSelectionMode = true
+                                            selectedChapterIds = setOf(chapter.id)
+                                        },
+                                        onDownloadChapter = { onDownloadChapter(chapter) },
+                                        onDeleteDownload = { onDeleteDownload(chapter.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1234,26 +1293,42 @@ fun MangaDetailScreen(
                 items(sortedChapters, key = { it.id }) { chapter ->
                     ChapterRowItem(
                         chapter = chapter,
-                        isCurrentReading = state.readingProgress?.chapterId == chapter.id,
-                        isRead = chapter.id in state.readChapterIds,
-                        onToggleRead = { onChapterReadChanged(chapter, chapter.id !in state.readChapterIds) },
-                        downloadRecord = downloads.find { it.chapterId == chapter.id },
-                        isSelectionMode = isSelectionMode,
-                        isSelected = selectedChapterIds.contains(chapter.id),
+                        isCurrentReading = !chapter.isUnavailable && state.readingProgress?.chapterId == chapter.id,
+                        isRead = !chapter.isUnavailable && chapter.id in state.readChapterIds,
+                        onToggleRead = {
+                            if (!chapter.isUnavailable) onChapterReadChanged(chapter, chapter.id !in state.readChapterIds)
+                        },
+                        downloadRecord = if (chapter.isUnavailable) null else downloads.find { it.chapterId == chapter.id },
+                        isSelectionMode = isSelectionMode && !chapter.isUnavailable,
+                        isSelected = !chapter.isUnavailable && selectedChapterIds.contains(chapter.id),
                         onToggleSelect = {
-                            selectedChapterIds = if (selectedChapterIds.contains(chapter.id)) {
-                                selectedChapterIds - chapter.id
-                            } else {
-                                selectedChapterIds + chapter.id
+                            if (!chapter.isUnavailable) {
+                                selectedChapterIds = if (selectedChapterIds.contains(chapter.id)) {
+                                    selectedChapterIds - chapter.id
+                                } else {
+                                    selectedChapterIds + chapter.id
+                                }
                             }
                         },
-                        onChapterClick = { onChapterClick(chapter) },
-                        onLongPress = {
-                            isSelectionMode = true
-                            selectedChapterIds = setOf(chapter.id)
+                        onChapterClick = {
+                            if (chapter.isUnavailable) {
+                                Toast.makeText(
+                                    context,
+                                    "Capítulo indisponível (removido por DMCA na fonte)",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                onChapterClick(chapter)
+                            }
                         },
-                        onDownloadChapter = { onDownloadChapter(chapter) },
-                        onDeleteDownload = { onDeleteDownload(chapter.id) }
+                        onLongPress = {
+                            if (!chapter.isUnavailable) {
+                                isSelectionMode = true
+                                selectedChapterIds = setOf(chapter.id)
+                            }
+                        },
+                        onDownloadChapter = { if (!chapter.isUnavailable) onDownloadChapter(chapter) },
+                        onDeleteDownload = { if (!chapter.isUnavailable) onDeleteDownload(chapter.id) }
                     )
                 }
             }

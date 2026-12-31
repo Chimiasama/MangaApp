@@ -101,7 +101,8 @@ data class MangaDexChapterAttributesDto(
     val translatedLanguage: String? = null,
     val externalUrl: String? = null,
     val publishAt: String? = null,
-    val pages: Int? = 0
+    val pages: Int? = 0,
+    val isUnavailable: Boolean? = false
 )
 
 @JsonClass(generateAdapter = true)

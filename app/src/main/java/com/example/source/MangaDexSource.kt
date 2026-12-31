@@ -250,7 +250,7 @@ class MangaDexSource(
 
     override suspend fun getChapters(mangaUrl: String, language: String): List<ChapterModel> = withContext(Dispatchers.IO) {
         val mangaId = mangaUrl.substringAfterLast("/").trim()
-        fetchChaptersForLanguage(mangaId, language).mapIndexed { index, dto ->
+        fetchChaptersForLanguage(mangaId, language, includeUnavailable = true).mapIndexed { index, dto ->
             dto.toChapterModel(baseUrl, (index + 1).toFloat())
         }
     }
@@ -378,7 +378,8 @@ class MangaDexSource(
 
     private suspend fun fetchAllChapters(
         mangaId: String,
-        languages: List<String>?
+        languages: List<String>?,
+        includeUnavailable: Boolean = false
     ): List<com.example.data.network.model.MangaDexChapterDto> {
         val allChapters = mutableListOf<com.example.data.network.model.MangaDexChapterDto>()
         var offset = 0
@@ -393,7 +394,8 @@ class MangaDexSource(
                     limit = pageSize,
                     offset = offset,
                     translatedLanguages = languages,
-                    orderChapter = "asc"
+                    orderChapter = "asc",
+                    includeUnavailable = if (includeUnavailable) 1 else null
                 )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -410,6 +412,7 @@ class MangaDexSource(
 
         return allChapters.filter { ch ->
             val attr = ch.attributes
+            if (attr?.isUnavailable == true) return@filter includeUnavailable
             val externalUrl = attr?.externalUrl
             val isExternal = !externalUrl.isNullOrBlank() && externalUrl != "null"
             val pageCount = attr?.pages ?: 0
@@ -419,31 +422,38 @@ class MangaDexSource(
 
     private suspend fun fetchChaptersForLanguage(
         mangaId: String,
-        language: String
+        language: String,
+        includeUnavailable: Boolean = false
     ): List<com.example.data.network.model.MangaDexChapterDto> {
         val normLang = ChapterLanguage.normalize(language)
         val targets = ChapterLanguage.requested(language)?.toList()
-        val matched = fetchAllChapters(mangaId, targets)
+        val matched = fetchAllChapters(mangaId, targets, includeUnavailable)
             .filter { ChapterLanguage.matches(it.attributes?.translatedLanguage.orEmpty(), language) }
         if (normLang in setOf("pt-br", "pt-pt", "es", "en", "it")) {
             val cacheKey = "$mangaId|$normLang"
-            if (matched.isEmpty()) {
+            if (matched.none { it.attributes?.isUnavailable != true }) {
                 emptyFeedCache[cacheKey] = System.currentTimeMillis()
             } else {
                 emptyFeedCache.remove(cacheKey)
             }
         }
+        val ordered = matched.sortedBy { if (it.attributes?.isUnavailable == true) 1 else 0 }
         val deduplicated = if (normLang == "pt-br" || normLang.isEmpty()) {
-            // Prefer pt-br over pt (PT-PT) for the same volume/chapter; keep pt only when pt-br is missing.
-            matched.groupBy { Pair(it.attributes?.volume, it.attributes?.chapter ?: it.id) }
+            // Prefer readable chapters over DMCA duplicates, and pt-br over pt (PT-PT) for the same volume/chapter.
+            ordered.groupBy { Pair(it.attributes?.volume, it.attributes?.chapter ?: it.id) }
                 .values
                 .map { group ->
                     group.firstOrNull {
+                        it.attributes?.isUnavailable != true &&
+                            ChapterLanguage.normalize(it.attributes?.translatedLanguage.orEmpty()) == "pt-br"
+                    } ?: group.firstOrNull {
+                        it.attributes?.isUnavailable != true
+                    } ?: group.firstOrNull {
                         ChapterLanguage.normalize(it.attributes?.translatedLanguage.orEmpty()) == "pt-br"
                     } ?: group.first()
                 }
         } else {
-            matched.distinctBy {
+            ordered.distinctBy {
                 Triple(
                     it.attributes?.volume,
                     it.attributes?.chapter ?: it.id,
@@ -454,7 +464,7 @@ class MangaDexSource(
         return deduplicated.sortedBy { it.attributes?.chapter?.toFloatOrNull() ?: Float.MAX_VALUE }
     }
 
-    private suspend fun fetchMergedChapters(mangaId: String) = fetchChaptersForLanguage(mangaId, "all")
+    private suspend fun fetchMergedChapters(mangaId: String) = fetchChaptersForLanguage(mangaId, "all", includeUnavailable = false)
 
     companion object {
         private const val EMPTY_FEED_TTL_MS = 24L * 60 * 60 * 1000
