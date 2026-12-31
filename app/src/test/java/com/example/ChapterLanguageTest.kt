@@ -34,11 +34,14 @@ class ChapterLanguageTest {
             .getChapters("https://api.mangadex.org/manga/test", "pt-br")
         assertEquals(listOf("pt"), chapters.map { it.id })
         assertEquals("pt-br", chapters.single().language)
-        assertEquals(listOf(listOf("pt-br")), requests)
+        assertEquals(listOf(listOf("pt-br", "pt")), requests)
     }
     @Test fun `missing Portuguese chapters stay empty without global or English requests`() = runBlocking {
-        assertTrue(source().getChapters("test", "pt-br").isEmpty())
-        assertEquals(listOf(listOf("pt-br")), requests)
+        MangaDexSource.clearEmptyFeedCache()
+        assertTrue(source().getChapters("test-empty-pt", "pt-br").isEmpty())
+        assertEquals(listOf(listOf("pt-br", "pt")), requests)
+        assertTrue(MangaDexSource.isKnownEmptyFeed("test-empty-pt", "pt-br"))
+        MangaDexSource.clearEmptyFeedCache()
     }
     @Test fun `all languages explicitly includes translations with the same chapter number`() = runBlocking {
         val chapters = source(chapter("pt", "pt-br"), chapter("ru", "ru"), chapter("en", "en")).getChapters("test", "all")
@@ -57,11 +60,16 @@ class ChapterLanguageTest {
         assertEquals(listOf("en"), chapters.map { it.id })
         assertEquals(listOf(listOf("en")), requests)
     }
-    @Test fun `Brazilian Portuguese does not silently include European Portuguese`() = runBlocking {
-        val chapters = source(chapter("pt", "pt"), chapter("br", "pt-br")).getChapters("test", "PT_BR")
-        assertEquals(listOf("br"), chapters.map { it.id })
+    @Test fun `smart Portuguese prefers pt-br over pt-pt on same chapter and keeps pt-pt for gaps`() = runBlocking {
+        val chapters = source(
+            chapter("pt-1", "pt", 1),
+            chapter("br-1", "pt-br", 1),
+            chapter("pt-2", "pt", 2)
+        ).getChapters("test", "PT_BR")
+        assertEquals(listOf("br-1", "pt-2"), chapters.map { it.id })
     }
-    @Test fun `Brazilian Portuguese catalog and search only request pt-br`() = runBlocking {
+    @Test fun `Brazilian Portuguese catalog and search request pt-br and pt`() = runBlocking {
+        MangaDexSource.clearEmptyFeedCache()
         val catalogRequests = mutableListOf<List<String>>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             catalogRequests += chain.request().url.queryParameterValues("availableTranslatedLanguage[]").filterNotNull()
@@ -73,6 +81,6 @@ class ChapterLanguageTest {
         val src = MangaDexSource(api)
         src.getPopularManga("pt-br")
         src.searchManga("Dragon Ball", "pt-br")
-        assertEquals(listOf(listOf("pt-br"), listOf("pt-br")), catalogRequests)
+        assertEquals(listOf(listOf("pt-br", "pt"), listOf("pt-br", "pt")), catalogRequests)
     }
 }

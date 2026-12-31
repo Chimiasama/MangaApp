@@ -141,7 +141,8 @@ fun BrowseScreen(
     markedReadUrls: Set<String> = emptySet(),
     onMarkReadToggle: ((MangaModel) -> Unit)? = null,
     notInterestedUrls: Set<String> = emptySet(),
-    onNotInterestedToggle: ((MangaModel) -> Unit)? = null
+    onNotInterestedToggle: ((MangaModel) -> Unit)? = null,
+    enabledLanguages: Set<String> = com.example.source.ChapterLanguage.ALL_SUPPORTED.toSet()
 ) {
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
@@ -221,6 +222,7 @@ fun BrowseScreen(
             initialRequest = currentRequest,
             availableSources = state.availableSources,
             isNsfwEnabled = state.isNsfwEnabled,
+            enabledLanguages = enabledLanguages,
             onDismiss = { showFilters = false },
             onApply = { draft ->
                 dismissSearchKeyboard()
@@ -458,6 +460,7 @@ private fun BrowseFilterSheet(
     initialRequest: BrowseFilterRequest,
     availableSources: List<com.example.source.MangaSource>,
     isNsfwEnabled: Boolean,
+    enabledLanguages: Set<String> = com.example.source.ChapterLanguage.ALL_SUPPORTED.toSet(),
     onDismiss: () -> Unit,
     onApply: (BrowseFilterRequest) -> Unit
 ) {
@@ -477,7 +480,7 @@ private fun BrowseFilterSheet(
                     .padding(horizontal = 16.dp)
             ) {
                 Text("Filtros", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                SearchFilterControls(draft, availableSources, isNsfwEnabled = isNsfwEnabled) { draft = it }
+                SearchFilterControls(draft, availableSources, isNsfwEnabled = isNsfwEnabled, enabledLanguages = enabledLanguages) { draft = it }
             }
             Surface(shadowElevation = 4.dp) {
                 Row(
@@ -485,7 +488,10 @@ private fun BrowseFilterSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { draft = BrowseFilterRequest(draft.query, "all", "pt-br", "all", CatalogFilters()) },
+                        onClick = {
+                            val defaultLang = if ("pt-br" in enabledLanguages) "pt-br" else (enabledLanguages.firstOrNull() ?: "pt-br")
+                            draft = BrowseFilterRequest(draft.query, "all", defaultLang, "all", CatalogFilters())
+                        },
                         modifier = Modifier.testTag("clear_all_filters_button")
                     ) {
                         Text("Limpar")

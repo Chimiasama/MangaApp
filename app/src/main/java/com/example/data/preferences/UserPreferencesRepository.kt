@@ -119,6 +119,8 @@ class UserPreferencesRepository(private val context: Context) {
         val READER_ORIENTATION = stringPreferencesKey("reader_orientation")
         val DEFAULT_FULLSCREEN_READER = booleanPreferencesKey("default_fullscreen_reader")
         val SELECTED_LANGUAGE = stringPreferencesKey("selected_language")
+        val ENABLED_LANGUAGES = stringPreferencesKey("enabled_languages_v1")
+        val LANGUAGES_CONFIGURED = booleanPreferencesKey("languages_configured_v1")
         val READER_BACKGROUND_COLOR = stringPreferencesKey("reader_background_color")
         val READER_INVERT_COLORS = booleanPreferencesKey("reader_invert_colors")
         val PAGE_PRELOAD_ENABLED = booleanPreferencesKey("page_preload_enabled")
@@ -153,6 +155,29 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setConnectionDiagnosticsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[CONNECTION_DIAGNOSTICS] = enabled }
+    }
+
+    val enabledLanguages: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        val raw = prefs[ENABLED_LANGUAGES]
+        if (raw.isNullOrBlank()) com.example.source.ChapterLanguage.ALL_SUPPORTED.toSet()
+        else com.example.source.ChapterLanguage.sanitizeEnabled(raw.split(',').toSet())
+    }.distinctUntilChanged()
+
+    val languagesConfigured: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[LANGUAGES_CONFIGURED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setEnabledLanguages(languages: Set<String>) {
+        val sanitized = com.example.source.ChapterLanguage.sanitizeEnabled(languages)
+        val ordered = com.example.source.ChapterLanguage.ALL_SUPPORTED.filter { it in sanitized }
+        context.dataStore.edit { prefs ->
+            prefs[ENABLED_LANGUAGES] = ordered.joinToString(",")
+            prefs[LANGUAGES_CONFIGURED] = true
+            val current = prefs[SELECTED_LANGUAGE]
+            if (current.isNullOrBlank() || (current != "all" && current !in sanitized)) {
+                prefs[SELECTED_LANGUAGE] = ordered.first()
+            }
+        }
     }
 
     val selectedLanguage: Flow<String> = context.dataStore.data.map { prefs ->

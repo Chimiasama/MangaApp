@@ -135,7 +135,8 @@ fun SettingsScreen(
     onNsfwToggled: (Boolean) -> Unit = {},
     onChooseExportFolder: () -> Unit = {},
     onClearExportFolder: () -> Unit = {},
-    onAppIconModeSelected: (String) -> Unit = {}
+    onAppIconModeSelected: (String) -> Unit = {},
+    onEnabledLanguagesChanged: (Set<String>) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showRulesModal by remember { mutableStateOf(false) }
@@ -331,6 +332,13 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+        }
+        com.example.ui.components.DisclosureSection("Idiomas", "Idiomas e fontes das pesquisas") {
+            SettingsLanguagesCard(
+                enabledLanguages = state.enabledLanguages,
+                onEnabledLanguagesChanged = onEnabledLanguagesChanged
+            )
+            Spacer(modifier = Modifier.height(8.dp))
         }
         com.example.ui.components.DisclosureSection("Leitura", "Modo e controles do leitor") {
             // Section: Reader Mode Preferences (Persisted via DataStore)

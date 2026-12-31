@@ -457,3 +457,73 @@ internal fun SettingsStorageCard(
         }
     }
 }
+
+@Composable
+internal fun SettingsLanguagesCard(
+    enabledLanguages: Set<String>,
+    onEnabledLanguagesChanged: (Set<String>) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_languages_card")
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Idiomas nas pesquisas",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Fontes exclusivas de idiomas desmarcados ficam ocultas na tela inicial, busca e detalhes. Seus favoritos e downloads são preservados.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.example.ui.components.configurableLanguages.forEach { option ->
+                    val checked = option.code in enabledLanguages
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = option.description,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = checked,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    onEnabledLanguagesChanged(enabledLanguages + option.code)
+                                } else if (enabledLanguages.size > 1) {
+                                    onEnabledLanguagesChanged(enabledLanguages - option.code)
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "Mantenha pelo menos um idioma ativado.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.testTag("settings_lang_switch_${option.code}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

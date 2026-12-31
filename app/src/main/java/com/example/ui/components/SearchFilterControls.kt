@@ -21,12 +21,16 @@ fun SearchFilterControls(
     sources: List<MangaSource>,
     isNsfwEnabled: Boolean = false,
     showSourceAndLanguage: Boolean = true,
+    enabledLanguages: Set<String> = ChapterLanguage.ALL_SUPPORTED.toSet(),
     onChanged: (BrowseFilterRequest) -> Unit
 ) {
     if (showSourceAndLanguage) {
+        val visibleLanguages = searchLanguages.filter { (code, _) ->
+            if (code == "all") enabledLanguages.size > 1 else code in enabledLanguages
+        }
         Text("Idioma dos capítulos", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            searchLanguages.forEach { (code, label) ->
+            visibleLanguages.forEach { (code, label) ->
                 FilterChip(
                     selected = request.language == code,
                     onClick = { onChanged(request.copy(language = code)) },

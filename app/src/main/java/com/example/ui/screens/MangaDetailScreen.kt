@@ -121,7 +121,8 @@ fun MangaDetailScreen(
     onAuthorMangaClick: (MangaModel) -> Unit = {},
     onExportDownloadedChapters: (List<DownloadEntity>) -> Unit = {},
     onToggleMarkedRead: ((MangaModel) -> Unit)? = null,
-    onToggleNotInterested: ((MangaModel) -> Unit)? = null
+    onToggleNotInterested: ((MangaModel) -> Unit)? = null,
+    enabledLanguages: Set<String> = com.example.source.ChapterLanguage.ALL_SUPPORTED.toSet()
 ) {
     val manga = state.manga ?: return
     val effectiveLanguage = when (val l = selectedLanguage.lowercase(java.util.Locale.ROOT)) {
@@ -794,11 +795,13 @@ fun MangaDetailScreen(
                             ) {
                                 val languages = listOf(
                                     "pt-br" to "🇧🇷 PT-BR",
-                                    "en" to "🇺🇸 EN",
                                     "es" to "🇪🇸 ES",
+                                    "en" to "🇺🇸 EN",
                                     "it" to "🇮🇹 IT",
                                     "all" to "🌐 Todas"
-                                )
+                                ).filter { (code, _) ->
+                                    if (code == "all") enabledLanguages.size > 1 else code in enabledLanguages
+                                }
                                 languages.forEach { (code, label) ->
                                     val isSelected = (code == effectiveLanguage)
                                     FilterChip(
@@ -1048,54 +1051,88 @@ fun MangaDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         val langLabel = when (selectedLanguage.lowercase()) {
-                            "pt-br" -> "Português (PT-BR)"
-                            "en" -> "Inglês (EN)"
-                            "es" -> "Espanhol (ES)"
-                            "it" -> "Italiano (IT)"
-                            else -> "Todas as línguas"
+                            "pt-br", "pt" -> "Português"
+                            "en" -> "Inglês"
+                            "es", "es-la", "es-es" -> "Espanhol"
+                            "it" -> "Italiano"
+                            else -> "os idiomas selecionados"
+                        }
+                        val otherEnabledLangs = listOf(
+                            "pt-br" to "Português",
+                            "es" to "Espanhol",
+                            "en" to "Inglês",
+                            "it" to "Italiano"
+                        ).filter { (code, _) ->
+                            code in enabledLanguages && code != effectiveLanguage
                         }
                         Text(
-                            text = "Nenhum capítulo disponível em $langLabel.",
+                            text = "Nenhum capítulo disponível em $langLabel nesta fonte.",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (otherEnabledLangs.isNotEmpty()) {
+                                "Algumas obras aparecem na listagem mesmo sem capítulos liberados neste idioma. Você pode tentar em ${otherEnabledLangs.joinToString(" ou ") { it.second }} ou buscar em outra fonte."
+                            } else {
+                                "Algumas obras aparecem na listagem mesmo sem capítulos liberados neste idioma. Tente buscar em outra fonte."
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        otherEnabledLangs.firstOrNull()?.let { (suggestedCode, suggestedName) ->
+                            Button(
+                                onClick = { onLanguageSelected(suggestedCode) },
+                                modifier = Modifier.testTag("empty_try_lang_$suggestedCode")
+                            ) {
+                                Text("Tentar em $suggestedName")
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
                         OutlinedButton(
                             onClick = { onSearchRecommendation(manga.title) },
                             modifier = Modifier.testTag("search_other_source_empty")
                         ) {
                             Text("Buscar em outra fonte")
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Tentar outro idioma:",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            listOf(
-                                "pt-br" to "🇧🇷 PT",
-                                "en" to "🇺🇸 EN",
-                                "es" to "🇪🇸 ES",
-                                "it" to "🇮🇹 IT",
-                                "all" to "🌐 Todas"
-                            ).forEach { (code, label) ->
-                                FilterChip(
-                                    selected = (code == effectiveLanguage),
-                                    onClick = { onLanguageSelected(code) },
-                                    label = { Text(label, fontSize = 11.sp) },
-                                    modifier = Modifier.testTag("detail_lang_chip_$code"),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        if (otherEnabledLangs.size > 1) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Outros idiomas habilitados:",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                (otherEnabledLangs.map { it.first } + "all").mapNotNull { code ->
+                                    when (code) {
+                                        "pt-br" -> code to "🇧🇷 PT"
+                                        "es" -> code to "🇪🇸 ES"
+                                        "en" -> code to "🇺🇸 EN"
+                                        "it" -> code to "🇮🇹 IT"
+                                        "all" -> code to "🌐 Todas"
+                                        else -> null
+                                    }
+                                }.forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = (code == effectiveLanguage),
+                                        onClick = { onLanguageSelected(code) },
+                                        label = { Text(label, fontSize = 11.sp) },
+                                        modifier = Modifier.testTag("detail_lang_chip_$code"),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }

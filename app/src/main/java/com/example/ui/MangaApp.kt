@@ -472,6 +472,7 @@ fun MangaApp(
                 HomeScreen(homeState, favorites.map { it.url }.toSet(),
                     onQuickFiltersChanged = mangaViewModel::updateHomeQuickFilters,
                     availableSources = browseState.availableSources,
+                    enabledLanguages = settingsState.enabledLanguages,
                     progressByUrl = history.associateBy { it.mangaUrl },
                     favoriteUpdateCounts = homeUpdateCounts,
                     onSearch = { navController.navigate(MangaDestinations.SEARCH) { launchSingleTop = true } },
@@ -517,6 +518,7 @@ fun MangaApp(
                     onDiagnoseMangaDex = mangaViewModel::diagnoseMangaDexConnection,
                     onDismissConnectionDiagnostic = mangaViewModel::dismissConnectionDiagnostic,
                     onCatalogFiltersChanged = mangaViewModel::setCatalogFilters,
+                    enabledLanguages = settingsState.enabledLanguages,
                     state = browseState,
                     onQueryChange = { query -> mangaViewModel.searchManga(query, saveToHistory = false) },
                     onSearchSubmit = { query -> mangaViewModel.submitSearch(query) },
@@ -649,7 +651,8 @@ fun MangaApp(
                         pickExportFolderLauncher.launch(null)
                     },
                     onClearExportFolder = { settingsViewModel.setExportFolderUri(context, null) },
-                    onAppIconModeSelected = { mode -> settingsViewModel.setAppIconMode(context, mode) }
+                    onAppIconModeSelected = { mode -> settingsViewModel.setAppIconMode(context, mode) },
+                    onEnabledLanguagesChanged = settingsViewModel::setEnabledLanguages
                 )
             }
 
@@ -682,6 +685,7 @@ fun MangaApp(
                     },
                     downloads = downloads,
                     selectedLanguage = detailState.chapterLanguage,
+                    enabledLanguages = settingsState.enabledLanguages,
                     onLanguageSelected = { lang -> mangaViewModel.selectDetailChapterLanguage(lang) },
                     onBack = { navController.popBackStack() },
                     onToggleFavorite = ::toggleFavorite,

@@ -58,7 +58,13 @@ class MangaDexSource(
                 orderFollowedCount = "desc", includes = listOf("cover_art", "author")
             )
         }
-        response.data.orEmpty().map { it.toMangaModel(baseUrl, id) }
+        val items = response.data.orEmpty().map { it.toMangaModel(baseUrl, id) }
+        val langKey = ChapterLanguage.normalize(language)
+        if (langKey in setOf("pt-br", "pt-pt", "es", "en", "it")) {
+            items.filterNot { isKnownEmptyFeed(it.id, langKey) }
+        } else {
+            items
+        }
     }
 
     override val filterSupportNote = "MangaDex fornece gêneros, temas, formatos, público editorial, origem e publicação. A classificação depende das etiquetas de cada obra."
@@ -415,17 +421,59 @@ class MangaDexSource(
         mangaId: String,
         language: String
     ): List<com.example.data.network.model.MangaDexChapterDto> {
+        val normLang = ChapterLanguage.normalize(language)
         val targets = ChapterLanguage.requested(language)?.toList()
-        return fetchAllChapters(mangaId, targets)
+        val matched = fetchAllChapters(mangaId, targets)
             .filter { ChapterLanguage.matches(it.attributes?.translatedLanguage.orEmpty(), language) }
-            .distinctBy { Triple(it.attributes?.volume, it.attributes?.chapter ?: it.id,
-                ChapterLanguage.normalize(it.attributes?.translatedLanguage.orEmpty())) }
-            .sortedBy { it.attributes?.chapter?.toFloatOrNull() ?: Float.MAX_VALUE }
+        if (normLang in setOf("pt-br", "pt-pt", "es", "en", "it")) {
+            val cacheKey = "$mangaId|$normLang"
+            if (matched.isEmpty()) {
+                emptyFeedCache[cacheKey] = System.currentTimeMillis()
+            } else {
+                emptyFeedCache.remove(cacheKey)
+            }
+        }
+        val deduplicated = if (normLang == "pt-br" || normLang.isEmpty()) {
+            // Prefer pt-br over pt (PT-PT) for the same volume/chapter; keep pt only when pt-br is missing.
+            matched.groupBy { Pair(it.attributes?.volume, it.attributes?.chapter ?: it.id) }
+                .values
+                .map { group ->
+                    group.firstOrNull {
+                        ChapterLanguage.normalize(it.attributes?.translatedLanguage.orEmpty()) == "pt-br"
+                    } ?: group.first()
+                }
+        } else {
+            matched.distinctBy {
+                Triple(
+                    it.attributes?.volume,
+                    it.attributes?.chapter ?: it.id,
+                    ChapterLanguage.normalize(it.attributes?.translatedLanguage.orEmpty())
+                )
+            }
+        }
+        return deduplicated.sortedBy { it.attributes?.chapter?.toFloatOrNull() ?: Float.MAX_VALUE }
     }
 
     private suspend fun fetchMergedChapters(mangaId: String) = fetchChaptersForLanguage(mangaId, "all")
 
     companion object {
+        private const val EMPTY_FEED_TTL_MS = 24L * 60 * 60 * 1000
+        private val emptyFeedCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        internal fun isKnownEmptyFeed(mangaId: String, language: String): Boolean {
+            val key = "$mangaId|${ChapterLanguage.normalize(language)}"
+            val timestamp = emptyFeedCache[key] ?: return false
+            return if (System.currentTimeMillis() - timestamp < EMPTY_FEED_TTL_MS) {
+                true
+            } else {
+                emptyFeedCache.remove(key)
+                false
+            }
+        }
+
+        internal fun clearEmptyFeedCache() {
+            emptyFeedCache.clear()
+        }
         // Only used to reject obsolete demonstration records already cached by older versions.
         // Keep favorites/history untouched; a real API response replaces their old cover metadata.
         private val legacyStarterCoverUrls = setOf(

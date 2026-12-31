@@ -47,7 +47,8 @@ data class SettingsUiState(
     val nsfwEnabled: Boolean = false,
     val exportFolderUri: String? = null,
     val exportFolderLabel: String = "Downloads (ou escolher ao exportar)",
-    val appIconMode: String = com.example.data.icons.APP_ICON_MODE_AUTO
+    val appIconMode: String = com.example.data.icons.APP_ICON_MODE_AUTO,
+    val enabledLanguages: Set<String> = com.example.source.ChapterLanguage.ALL_SUPPORTED.toSet()
 )
 
 private data class ReaderPrefs(
@@ -233,11 +234,21 @@ class SettingsViewModel(
         state.copy(exportFolderUri = treeUri, exportFolderLabel = label)
     }.combine(preferencesRepository.appIconMode) { state, iconMode ->
         state.copy(appIconMode = iconMode)
+    }.combine(preferencesRepository.enabledLanguages) { state, enabledLangs ->
+        state.copy(enabledLanguages = enabledLangs)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SettingsUiState()
     )
+
+    fun setEnabledLanguages(languages: Set<String>) {
+        val sanitized = com.example.source.ChapterLanguage.sanitizeEnabled(languages)
+        repository.updateEnabledLanguages(sanitized)
+        viewModelScope.launch {
+            preferencesRepository.setEnabledLanguages(sanitized)
+        }
+    }
 
     fun setFavoriteUpdateIntervalHours(hours: Int) {
         viewModelScope.launch {

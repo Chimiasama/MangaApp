@@ -53,15 +53,18 @@ fun HomeScreen(
     onMarkReadToggle: ((MangaModel) -> Unit)? = null,
     notInterestedUrls: Set<String> = emptySet(),
     onNotInterestedToggle: ((MangaModel) -> Unit)? = null,
-    onVerifySource: ((String) -> Unit)? = null
+    onVerifySource: ((String) -> Unit)? = null,
+    enabledLanguages: Set<String> = com.example.source.ChapterLanguage.ALL_SUPPORTED.toSet()
 ) {
     val filters = state.quickFilters
     var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
     val quickSources = availableSources.filter { !it.isNsfw }.map { it.id to it.name }
-    val quickLanguages = com.example.ui.components.searchLanguages.filter { it.first != "all" }
+    val quickLanguages = com.example.ui.components.searchLanguages.filter { it.first != "all" && it.first in enabledLanguages }
     val hasActiveFilter = filters.isActive
     val advancedCount = filters.classifications.activeCount
-    fun clearFilters() = onQuickFiltersChanged(HomeQuickFilters())
+    fun clearFilters() = onQuickFiltersChanged(
+        HomeQuickFilters(language = if ("pt-br" in enabledLanguages) "pt-br" else (enabledLanguages.firstOrNull() ?: "pt-br"))
+    )
 
     if (showAdvancedFilters) {
         var draft by remember(filters.classifications) { mutableStateOf(filters.classifications) }

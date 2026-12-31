@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return MangaViewModel(mangaRepository, loadBrowseOnInit = false, loadHomeOnInit = true) as T
+                return MangaViewModel(mangaRepository, loadBrowseOnInit = false, loadHomeOnInit = false) as T
             }
         }
     }
@@ -97,6 +97,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         lifecycleScope.launch {
+            if (!preferencesRepository.languagesConfigured.first()) return@launch
+            val enabled = preferencesRepository.enabledLanguages.first()
+            mangaRepository.updateEnabledLanguages(enabled)
             val hours = preferencesRepository.favoriteUpdateIntervalHours.first()
             com.example.data.updates.FavoriteUpdateWork.schedule(applicationContext, hours)
             if (hours > 0) com.example.data.updates.FavoriteUpdateWork.onOpen(applicationContext)
@@ -143,11 +146,30 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+            var languagesConfigured by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<Boolean?>(null)
+            }
             var pendingGreeting by androidx.compose.runtime.remember {
                 androidx.compose.runtime.mutableStateOf<com.example.data.icons.SpecialDayGreeting?>(null)
             }
 
+            // First-run gate: read language configuration BEFORE loading Home, updates, or greetings.
             androidx.compose.runtime.LaunchedEffect(Unit) {
+                val configured = preferencesRepository.languagesConfigured.first()
+                if (configured) {
+                    mangaRepository.updateEnabledLanguages(preferencesRepository.enabledLanguages.first())
+                }
+                languagesConfigured = configured
+            }
+
+            // Only start Home loading, update checks, and special-day greetings AFTER languages are configured.
+            androidx.compose.runtime.LaunchedEffect(languagesConfigured) {
+                if (languagesConfigured != true) return@LaunchedEffect
+                mangaViewModel.startHomeLoadIfNeeded()
+                val hours = preferencesRepository.favoriteUpdateIntervalHours.first()
+                com.example.data.updates.FavoriteUpdateWork.schedule(applicationContext, hours)
+                if (hours > 0) com.example.data.updates.FavoriteUpdateWork.onOpen(applicationContext)
+
                 val now = java.util.Calendar.getInstance()
                 val mode = preferencesRepository.appIconMode.first()
                 val dailyIdx = preferencesRepository.dailyIconIndex.first()
@@ -164,19 +186,31 @@ class MainActivity : ComponentActivity() {
             }
 
             MangaReaderTheme(themeMode = settingsUiState.themeMode) {
-                MangaApp(
-                    mangaViewModel = mangaViewModel,
-                    settingsViewModel = settingsViewModel,
-                    openFavoritesRequest = openFavoritesRequest,
-                    openDownloadsRequest = openDownloadsRequest
-                )
-                pendingGreeting?.let { greeting ->
-                    com.example.ui.components.SpecialDayGreetingDialog(
-                        greeting = greeting,
-                        onDismiss = {
-                            pendingGreeting = null
+                if (languagesConfigured == false) {
+                    com.example.ui.components.LanguageSetupDialog(
+                        onConfirm = { chosen ->
+                            lifecycleScope.launch {
+                                mangaRepository.updateEnabledLanguages(chosen)
+                                preferencesRepository.setEnabledLanguages(chosen)
+                                languagesConfigured = true
+                            }
                         }
                     )
+                } else if (languagesConfigured == true) {
+                    MangaApp(
+                        mangaViewModel = mangaViewModel,
+                        settingsViewModel = settingsViewModel,
+                        openFavoritesRequest = openFavoritesRequest,
+                        openDownloadsRequest = openDownloadsRequest
+                    )
+                    pendingGreeting?.let { greeting ->
+                        com.example.ui.components.SpecialDayGreetingDialog(
+                            greeting = greeting,
+                            onDismiss = {
+                                pendingGreeting = null
+                            }
+                        )
+                    }
                 }
             }
         }

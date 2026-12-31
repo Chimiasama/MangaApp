@@ -559,21 +559,57 @@ class MangaViewModel(
     private val _readerState = MutableStateFlow(ReaderUiState())
     val readerUiState: StateFlow<ReaderUiState> = _readerState
 
+    private var homeLoadStarted = false
+
+    fun startHomeLoadIfNeeded() {
+        if (homeLoadStarted) return
+        homeLoadStarted = true
+        viewModelScope.launch {
+            repository.preferencesRepository.homeSections.collectLatest { sections ->
+                loadHomeSections(sections)
+            }
+        }
+        viewModelScope.launch {
+            repository.continueReadingManga.distinctUntilChanged().collectLatest { mangas ->
+                if (mangas != homeHistoryItems) {
+                    homeHistoryItems = mangas
+                    publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+                }
+            }
+        }
+    }
+
     init {
         // Initial load of browse items
         if (loadBrowseOnInit) loadBrowseManga()
-        if (loadHomeOnInit) {
-            viewModelScope.launch {
-                repository.preferencesRepository.homeSections.collectLatest { sections ->
-                    loadHomeSections(sections)
-                }
-            }
-            viewModelScope.launch {
-                repository.continueReadingManga.distinctUntilChanged().collectLatest { mangas ->
-                    if (mangas != homeHistoryItems) {
-                        homeHistoryItems = mangas
-                        publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
+        if (loadHomeOnInit) startHomeLoadIfNeeded()
+        viewModelScope.launch {
+            repository.preferencesRepository.enabledLanguages.collectLatest { enabled ->
+                val sanitized = com.example.source.ChapterLanguage.sanitizeEnabled(enabled)
+                val previous = repository.getEnabledLanguages()
+                repository.updateEnabledLanguages(sanitized)
+                if (sanitized != previous) {
+                    val currentQuick = _homeUiState.value.quickFilters
+                    val validSource = currentQuick.sourceId == "all" || repository.getSourceById(currentQuick.sourceId)?.let {
+                        repository.sourceMatchesEnabledLanguages(it, sanitized)
+                    } == true
+                    val validLang = currentQuick.language == "all" || currentQuick.language in sanitized
+                    val nextQuick = currentQuick.copy(
+                        sourceId = if (validSource) currentQuick.sourceId else "mangadex",
+                        language = if (validLang) currentQuick.language else sanitized.first()
+                    )
+                    if (nextQuick != currentQuick) {
+                        updateHomeQuickFilters(nextQuick)
+                    } else if (homeLoadStarted) {
+                        refreshHome()
                     }
+                    if (_selectedSourceId.value != "all" && repository.getSourceById(_selectedSourceId.value)?.let {
+                            repository.sourceMatchesEnabledLanguages(it, sanitized)
+                        } != true
+                    ) {
+                        _selectedSourceId.value = "all"
+                    }
+                    if (browseRequested) loadBrowseManga()
                 }
             }
         }

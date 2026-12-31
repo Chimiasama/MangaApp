@@ -80,6 +80,6 @@ class HistoricCatalogTest {
         source().getFilteredCatalog("", "pt-br", "1900-1950", CatalogFilters(excluded = setOf("theme:ninja")))
         val ninja = CatalogTaxonomy.byId.getValue("theme:ninja").mangaDexTagId
         assertTrue(calls.all { it.queryParameterValues("excludedTags[]") == listOf(ninja) })
-        assertTrue(calls.all { it.queryParameterValues("availableTranslatedLanguage[]") == listOf("pt-br") })
+        assertTrue(calls.all { it.queryParameterValues("availableTranslatedLanguage[]") == listOf("pt-br", "pt") })
     }
 }

@@ -91,7 +91,7 @@ class ChapterLanguageScreenTest {
                 onChapterClick = {}, onDownloadChapter = {}, onDeleteDownload = {}) }
         }
         compose.onNodeWithTag("start_reading_button").assertDoesNotExist()
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Nenhum capítulo disponível em Português (PT-BR)."))
-        compose.onNodeWithText("Nenhum capítulo disponível em Português (PT-BR).").assertExists()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Nenhum capítulo disponível em Português nesta fonte."))
+        compose.onNodeWithText("Nenhum capítulo disponível em Português nesta fonte.").assertExists()
     }
 }

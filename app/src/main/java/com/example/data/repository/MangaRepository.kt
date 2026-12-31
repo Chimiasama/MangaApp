@@ -185,10 +185,22 @@ class MangaRepository(
     private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
 
     private val sourceRegistry = mutableMapOf<String, MangaSource>()
+    @Volatile private var enabledLanguagesCache: Set<String> = ChapterLanguage.ALL_SUPPORTED.toSet()
 
     init {
         com.example.source.defaultMangaSources(appContext?.cacheDir).forEach(::registerSource)
     }
+
+    fun updateEnabledLanguages(languages: Set<String>) {
+        enabledLanguagesCache = ChapterLanguage.sanitizeEnabled(languages)
+    }
+
+    fun getEnabledLanguages(): Set<String> = enabledLanguagesCache
+
+    fun sourceMatchesEnabledLanguages(source: MangaSource, enabled: Set<String> = enabledLanguagesCache): Boolean =
+        source.supportedLanguages.any { lang ->
+            lang == "all" || enabled.any { enabledLang -> ChapterLanguage.matches(lang, enabledLang) }
+        }
 
     fun registerSource(source: MangaSource) {
         sourceRegistry[source.id] = source
@@ -216,7 +228,8 @@ class MangaRepository(
     }
 
     fun getAvailableSources(): List<MangaSource> {
-        return sourceRegistry.values.filter { !it.isNsfw }
+        val enabled = enabledLanguagesCache
+        return sourceRegistry.values.filter { !it.isNsfw && sourceMatchesEnabledLanguages(it, enabled) }
     }
 
     private fun resolveSourcesForQuery(sourceId: String?, language: String): List<MangaSource> {
@@ -754,12 +767,31 @@ class MangaRepository(
             emptyList()
         }
 
+        val normLang = ChapterLanguage.normalize(language)
+        val enabledLangs = enabledLanguagesCache
         val chapterMap = LinkedHashMap<Pair<Float, String>, ChapterModel>()
+        fun allowedChapter(chapter: ChapterModel): Boolean =
+            if (normLang == "all") {
+                enabledLangs.size == ChapterLanguage.ALL_SUPPORTED.size ||
+                    enabledLangs.any { ChapterLanguage.matches(chapter.language, it) }
+            } else {
+                ChapterLanguage.matches(chapter.language, language)
+            }
         fun addChapters(chapters: List<ChapterModel>) {
-            chapters.filter { ChapterLanguage.matches(it.language, language) }.forEach { chapter ->
+            chapters.filter(::allowedChapter).forEach { chapter ->
                 if (chapter.chapterNumber >= 0f) {
-                    val key = chapter.chapterNumber to ChapterLanguage.normalize(chapter.language)
-                    chapterMap.putIfAbsent(key, chapter)
+                    if (normLang == "pt-br" || normLang.isEmpty()) {
+                        val key = chapter.chapterNumber to "pt"
+                        val existing = chapterMap[key]
+                        val incomingIsBr = ChapterLanguage.normalize(chapter.language) == "pt-br"
+                        val existingIsBr = existing != null && ChapterLanguage.normalize(existing.language) == "pt-br"
+                        if (existing == null || (incomingIsBr && !existingIsBr)) {
+                            chapterMap[key] = chapter
+                        }
+                    } else {
+                        val key = chapter.chapterNumber to ChapterLanguage.normalize(chapter.language)
+                        chapterMap.putIfAbsent(key, chapter)
+                    }
                 }
             }
         }
@@ -767,7 +799,7 @@ class MangaRepository(
 
         // Cross-reference with other sources concurrently to fill missing chapter gaps
         val secondarySources = if (primarySource.canAggregateChapters) {
-            sourceRegistry.values.filter { it.id != primarySourceId && it.canAggregateChapters }
+            sourceRegistry.values.filter { it.id != primarySourceId && it.canAggregateChapters && sourceMatchesEnabledLanguages(it, enabledLangs) }
         } else emptyList()
         val deferredList = secondarySources.map { src ->
             async {
