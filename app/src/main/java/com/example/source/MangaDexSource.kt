@@ -388,6 +388,7 @@ class MangaDexSource(
 
         // Paginate up to 3000 chapters to cover complete long-running series
         while (offset < total && allChapters.size < 3000) {
+            if (offset > 0) kotlinx.coroutines.delay(250)
             val response = try {
                 apiService.getChapterFeed(
                     mangaId = mangaId,

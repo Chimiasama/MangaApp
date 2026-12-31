@@ -308,7 +308,8 @@ object MangaDexMapper {
             isRead = false,
             lastPageRead = 0,
             totalPages = 0,
-            fetchedTimestamp = System.currentTimeMillis()
+            fetchedTimestamp = System.currentTimeMillis(),
+            isUnavailable = isUnavailable
         )
     }
 
@@ -319,7 +320,8 @@ object MangaDexMapper {
             chapterUrl = chapterUrl,
             chapterNumber = chapterNumber,
             dateUpload = dateUpload,
-            language = language
+            language = language,
+            isUnavailable = isUnavailable
         )
     }
 }

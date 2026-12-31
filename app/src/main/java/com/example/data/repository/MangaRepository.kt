@@ -785,12 +785,18 @@ class MangaRepository(
                         val existing = chapterMap[key]
                         val incomingIsBr = ChapterLanguage.normalize(chapter.language) == "pt-br"
                         val existingIsBr = existing != null && ChapterLanguage.normalize(existing.language) == "pt-br"
-                        if (existing == null || (incomingIsBr && !existingIsBr)) {
+                        val replacesUnavailable = existing != null && existing.isUnavailable && !chapter.isUnavailable
+                        if (existing == null || replacesUnavailable ||
+                            (!chapter.isUnavailable && incomingIsBr && !existingIsBr)
+                        ) {
                             chapterMap[key] = chapter
                         }
                     } else {
                         val key = chapter.chapterNumber to ChapterLanguage.normalize(chapter.language)
-                        chapterMap.putIfAbsent(key, chapter)
+                        val existing = chapterMap[key]
+                        if (existing == null || (existing.isUnavailable && !chapter.isUnavailable)) {
+                            chapterMap[key] = chapter
+                        }
                     }
                 }
             }
@@ -839,7 +845,8 @@ class MangaRepository(
                     chapterUrl = ch.chapterUrl,
                     chapterNumber = if (ch.chapterNumber > 0) ch.chapterNumber else (index + 1).toFloat(),
                     dateUpload = ch.dateUpload,
-                    language = ch.language
+                    language = ch.language,
+                    isUnavailable = ch.isUnavailable
                 )
             }
             chapterDao.insertChapters(entities)
@@ -866,7 +873,8 @@ class MangaRepository(
                         chapterUrl = ch.chapterUrl,
                         chapterNumber = if (ch.chapterNumber > 0) ch.chapterNumber else (index + 1).toFloat(),
                         dateUpload = ch.dateUpload,
-                        language = ch.language
+                        language = ch.language,
+                        isUnavailable = ch.isUnavailable
                     )
                 }
                 chapterDao.insertChapters(entities)
@@ -875,12 +883,20 @@ class MangaRepository(
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (e: Exception) {
+            android.util.Log.w("MangaChapters", "Fallback para cache ao carregar capítulos de $sourceId ($language)", e)
             val cached = chapterDao?.getChaptersForMangaSync(mangaUrl).orEmpty()
                 .filter { ChapterLanguage.matches(it.language, language) }
             if (cached.isEmpty()) throw e
             cached.map { entity ->
-                ChapterModel(id = entity.id, title = entity.title, chapterUrl = entity.chapterUrl,
-                    chapterNumber = entity.chapterNumber, dateUpload = entity.dateUpload, language = entity.language)
+                ChapterModel(
+                    id = entity.id,
+                    title = entity.title,
+                    chapterUrl = entity.chapterUrl,
+                    chapterNumber = entity.chapterNumber,
+                    dateUpload = entity.dateUpload,
+                    language = entity.language,
+                    isUnavailable = entity.isUnavailable
+                )
             }
         }
     }
