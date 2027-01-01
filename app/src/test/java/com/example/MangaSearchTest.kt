@@ -33,19 +33,17 @@ class MangaSearchTest {
         val source = MangaDexSource(service { 200 to fixture() })
         assertEquals("Dragon Ball", source.searchManga("dragon ball", "pt-br").single().title)
     }
-    @Test fun `a missing Portuguese translation falls back to a global Dragon Ball search`() = runBlocking {
+    @Test fun `a missing Portuguese translation stays empty without a global fallback search`() = runBlocking {
         val requests = AtomicInteger()
         val source = MangaDexSource(service {
-            if (requests.getAndIncrement() == 0) 200 to "{\"result\":\"ok\",\"data\":[]}" else 200 to fixture()
+            requests.getAndIncrement()
+            200 to "{\"result\":\"ok\",\"data\":[]}"
         })
-        assertEquals("Dragon Ball", source.searchManga("dragon ball", "pt-br").single().title)
-        assertEquals(2, requests.get())
+        assertTrue(source.searchManga("dragon ball", "pt-br").isEmpty())
+        assertEquals(1, requests.get())
     }
-    @Test fun `failed global search is not reported as no matches even if language request was empty`() = runBlocking {
-        val requests = AtomicInteger()
-        val source = MangaDexSource(service {
-            if (requests.getAndIncrement() == 0) 200 to "{\"result\":\"ok\",\"data\":[]}" else 503 to "{}"
-        })
+    @Test fun `failed search is not reported as no matches`() = runBlocking {
+        val source = MangaDexSource(service { 503 to "{}" })
         try {
             source.searchManga("dragon ball", "pt-br")
             fail("An unavailable API must not silently return an empty catalog")

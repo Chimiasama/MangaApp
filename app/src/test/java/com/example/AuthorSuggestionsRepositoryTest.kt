@@ -84,7 +84,7 @@ class AuthorSuggestionsRepositoryTest {
                 assertTrue(requests.any { it.encodedPath == "/manga/dragon" })
                 val query = requests.single { it.encodedPath == "/manga" }
                 assertEquals(listOf("toriyama"), query.queryParameterValues("authors[]"))
-                assertEquals(listOf("pt-br"), query.queryParameterValues("availableTranslatedLanguage[]"))
+                assertEquals(listOf("pt-br", "pt"), query.queryParameterValues("availableTranslatedLanguage[]"))
             } finally { observer.cancel() }
         } finally {
             store.clear(); db.close(); client.dispatcher.executorService.shutdown(); client.connectionPool.evictAll(); Dispatchers.resetMain()

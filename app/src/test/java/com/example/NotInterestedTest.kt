@@ -56,11 +56,12 @@ class NotInterestedTest {
         val sqlite = SQLiteDatabase.openDatabase(context.getDatabasePath(dbName).path, null, SQLiteDatabase.OPEN_READWRITE)
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN isNotInterested")
         sqlite.execSQL("ALTER TABLE manga_favorites DROP COLUMN notInterestedAt")
+        sqlite.execSQL("ALTER TABLE chapters DROP COLUMN isUnavailable")
         sqlite.version = 12
         sqlite.close()
 
         db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_12_13)
+            .addMigrations(AppDatabase.MIGRATION_12_13, AppDatabase.MIGRATION_13_14)
             .build()
         try {
             val migrated = db.mangaDao().getMangaByUrlSync("https://example.org/ignored")!!

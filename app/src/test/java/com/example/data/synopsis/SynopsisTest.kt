@@ -29,7 +29,7 @@ class SynopsisTest {
         override suspend fun getRecommendations(malId: Int) = JikanRecommendationsResponse()
     }
     private fun repo(api: Api, translator: SynopsisTranslator, cache: SynopsisCache = MemorySynopsisCache()) =
-        MangaSynopsisRepository(api, translator, cache, details = { it }, sourceName = { "Fonte teste" })
+        MangaSynopsisRepository(api, translator, cache, details = { it }, sourceName = { "Fonte teste" }, externalSynopsisLookup = { null })
 
     @Test fun `MAL id wins over ambiguous name and Portuguese translation is cached across sources`() = runBlocking {
         val api = Api(listOf(JikanMangaDataDto(107562, title = manga.title, synopsis = "An apothecary solves mysteries.")))
