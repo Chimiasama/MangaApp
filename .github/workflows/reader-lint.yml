@@ -69,4 +69,4 @@ jobs:
           name: reader-lint-reports
           path: app/build/reports/lint-results-debug.*
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
