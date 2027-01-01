@@ -333,9 +333,10 @@ class MangaRepository(
         filters: com.example.source.CatalogFilters = com.example.source.CatalogFilters(),
         allowCachedFallback: Boolean = true,
         fastHome: Boolean = false,
-        perSourceTimeoutMs: Long = if (fastHome) 8_000L else 0L): com.example.source.CatalogLoadResult {
+        perSourceTimeoutMs: Long = if (fastHome) 8_000L else 0L,
+        maxItems: Int? = null): com.example.source.CatalogLoadResult {
         if (!filters.isActive && (yearRange.isBlank() || yearRange == "all")) {
-            val items = if (query.isBlank()) getPopularManga(sourceId, language, allowCachedFallback, perSourceTimeoutMs)
+            val items = if (query.isBlank()) getPopularManga(sourceId, language, allowCachedFallback, perSourceTimeoutMs, maxItems)
                 else searchManga(query, sourceId, language, allowCachedFallback)
             return com.example.source.CatalogLoadResult(items)
         }
@@ -348,9 +349,17 @@ class MangaRepository(
                     try {
                         val fetch: suspend () -> List<MangaModel> = {
                             if (filters.isActive && (!fastHome || source.supportsNativeCatalogFiltering)) {
-                                source.getFilteredCatalog(query, language, yearRange, filters)
+                                if (maxItems != null) {
+                                    source.getFilteredCatalogPage(query, language, yearRange, filters, maxItems.coerceIn(1, 100), 0)
+                                } else {
+                                    source.getFilteredCatalog(query, language, yearRange, filters)
+                                }
                             } else {
-                                source.getCatalogManga(query, language, yearRange)
+                                if (maxItems != null && query.isBlank() && (yearRange.isBlank() || yearRange == "all")) {
+                                    source.getPopularMangaPage(language, maxItems.coerceIn(1, 100), 0)
+                                } else {
+                                    source.getCatalogManga(query, language, yearRange)
+                                }
                             }
                         }
                         val items = if (perSourceTimeoutMs > 0L) {
@@ -467,11 +476,68 @@ class MangaRepository(
         return com.example.source.CatalogLoadResult(items, warning)
     }
 
+    suspend fun loadCatalogPage(
+        query: String,
+        sourceId: String?,
+        language: String,
+        yearRange: String,
+        filters: com.example.source.CatalogFilters = com.example.source.CatalogFilters(),
+        limit: Int,
+        offset: Int,
+        allowCachedFallback: Boolean = false,
+        perSourceTimeoutMs: Long = 0L
+    ): com.example.source.CatalogLoadResult {
+        val sources = resolveSourcesForQuery(sourceId, language)
+        val adultTags = setOf("hentai", "+18", "adulto", "erotico", "erótica", "nsfw", "smut", "doujinshi", "ecchi", "hentai / 18+", "pornographic", "erotica")
+        fun allowed(manga: MangaModel) = !manga.isNsfw && manga.genres.none { adultTags.contains(it.trim().lowercase()) }
+        val safeLimit = limit.coerceIn(1, 100)
+        val safeOffset = offset.coerceAtLeast(0)
+        val responses = kotlinx.coroutines.coroutineScope {
+            sources.map { source ->
+                async {
+                    try {
+                        val fetch: suspend () -> List<MangaModel> = {
+                            if (filters.isActive || (yearRange.isNotBlank() && yearRange != "all")) {
+                                source.getFilteredCatalogPage(query, language, yearRange, filters, safeLimit, safeOffset)
+                            } else {
+                                source.getPopularMangaPage(language, safeLimit, safeOffset)
+                            }
+                        }
+                        val items = if (perSourceTimeoutMs > 0L) {
+                            kotlinx.coroutines.withTimeout(perSourceTimeoutMs) { fetch() }
+                        } else {
+                            fetch()
+                        }
+                        Result.success(items)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        if (cancelled is kotlinx.coroutines.TimeoutCancellationException) {
+                            Result.failure<List<MangaModel>>(cancelled)
+                        } else {
+                            throw cancelled
+                        }
+                    } catch (error: Exception) {
+                        Result.failure<List<MangaModel>>(error)
+                    }
+                }
+            }.awaitAll()
+        }
+        val items = responses.flatMap { it.getOrNull().orEmpty() }
+            .filter(::allowed)
+            .distinctBy { it.sourceId to it.url }
+        cacheMangaToDb(items)
+        val failed = sources.zip(responses).filter { it.second.isFailure }
+        val warning = failed.takeIf { it.isNotEmpty() && items.isEmpty() }?.joinToString("; ") { (src, res) ->
+            "${src.name}: ${com.example.source.catalogFailureDescription(res.exceptionOrNull()!!).lineSequence().first()}"
+        }
+        return com.example.source.CatalogLoadResult(items, warning)
+    }
+
     suspend fun getPopularManga(
         sourceId: String?,
         language: String = "pt-br",
         allowCachedFallback: Boolean = true,
-        perSourceTimeoutMs: Long = 0L
+        perSourceTimeoutMs: Long = 0L,
+        maxItems: Int? = null
     ): List<MangaModel> {
         val sourcesToFetch = resolveSourcesForQuery(sourceId, language)
 
@@ -481,10 +547,17 @@ class MangaRepository(
             sourcesToFetch.map { src ->
                 async {
                     try {
+                        val fetch: suspend () -> List<MangaModel> = {
+                            if (maxItems != null) {
+                                src.getPopularMangaPage(language, maxItems.coerceIn(1, 100), 0)
+                            } else {
+                                src.getPopularManga(language)
+                            }
+                        }
                         val list = if (perSourceTimeoutMs > 0L) {
-                            kotlinx.coroutines.withTimeout(perSourceTimeoutMs) { src.getPopularManga(language) }
+                            kotlinx.coroutines.withTimeout(perSourceTimeoutMs) { fetch() }
                         } else {
-                            src.getPopularManga(language)
+                            fetch()
                         }
                         Result.success(list.filter { manga ->
                             !manga.isNsfw && manga.genres.none { g -> adultTags.contains(g.trim().lowercase()) }

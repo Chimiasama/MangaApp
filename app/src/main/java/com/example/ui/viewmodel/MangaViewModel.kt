@@ -195,27 +195,49 @@ class MangaViewModel(
         publishHome(_homeUiState.value.isLoading, _homeUiState.value.error)
         viewModelScope.launch {
             try {
-                val catalog = repository.loadCatalogUpTo(
-                    query = "",
-                    sourceId = filter.sourceId,
-                    language = filter.language,
-                    yearRange = filter.yearRange,
-                    filters = filter.filters,
-                    targetLimit = nextLimit,
-                    allowCachedFallback = !quick.isActive || quick.language == "all"
-                )
-                val items = sortHomeItems(catalog.items.filter {
+                val existingItems = existingSection?.items.orEmpty()
+                val startOffset = existingItems.size
+                val delta = (nextLimit - startOffset).coerceAtLeast(1)
+                val catalog = if (startOffset == 0 && nextLimit > 100) {
+                    repository.loadCatalogUpTo(
+                        query = "",
+                        sourceId = filter.sourceId,
+                        language = filter.language,
+                        yearRange = filter.yearRange,
+                        filters = filter.filters,
+                        targetLimit = nextLimit,
+                        allowCachedFallback = !quick.isActive || quick.language == "all"
+                    )
+                } else {
+                    repository.loadCatalogPage(
+                        query = "",
+                        sourceId = filter.sourceId,
+                        language = filter.language,
+                        yearRange = filter.yearRange,
+                        filters = filter.filters,
+                        limit = delta,
+                        offset = startOffset,
+                        allowCachedFallback = false,
+                        perSourceTimeoutMs = if (filter.sourceId == "mangadex") 15_000L else 10_000L
+                    )
+                }
+                val newItems = catalog.items.filter {
                     filter.filters.matches(it) &&
                         (quick.sourceId == "all" || it.sourceId == quick.sourceId) &&
                         matchesYearRange(it.year, filter.yearRange, it.description)
-                }, section.sort)
-                val updated = GenreCarouselSection(section.id, section.title, "all", items)
+                }
+                val merged = sortHomeItems(
+                    (existingItems + newItems).distinctBy { it.sourceId to it.url },
+                    section.sort
+                )
+                val updated = GenreCarouselSection(section.id, section.title, "all", merged)
                 homeCatalogSections = if (homeCatalogSections.any { it.id == sectionId }) {
                     homeCatalogSections.map { if (it.id == sectionId) updated else it }
                 } else {
                     homeCatalogSections + updated
                 }
-                if (items.size < nextLimit) {
+                val exhausted = catalog.items.isEmpty() || catalog.items.size < delta
+                if (exhausted) {
                     homeSectionExhausted += sectionId
                 } else {
                     homeSectionExhausted -= sectionId
@@ -283,11 +305,47 @@ class MangaViewModel(
                 )
             }
         }
-        val resolved = baseResolved.map { section ->
+        val source = repository.getSourceById(filters.sourceId)
+        val sourceName = source?.name ?: filters.sourceId
+        val isSourceLangSupported = source == null || source.supportsLanguage(filters.language)
+        fun isFilteredSection(config: HomeSection): Boolean =
+            config.type == HomeSectionType.CATALOG && (
+                config.filters.filters.isActive ||
+                    (config.filters.yearRange.isNotBlank() && config.filters.yearRange != "all") ||
+                    filters.classifications.isActive
+                )
+        val rawCountsById = homeCatalogSections.associate { it.id to it.items.size }
+        val resolvedById = baseResolved.associateBy { it.id }
+        val withEmptyStates = if (!loading && isSourceLangSupported) {
+            homeConfigurations.filter { it.active }.sortedBy { it.position }.mapNotNull { config ->
+                resolvedById[config.id] ?: if (isFilteredSection(config) && config.id in rawCountsById) {
+                    val effectiveFilters = filters.catalogRequest(config.filters).filters
+                    val rawCount = rawCountsById[config.id] ?: 0
+                    val message = when {
+                        error != null && rawCount == 0 -> "Não foi possível carregar obras de $sourceName no momento."
+                        rawCount > 0 -> "Todas as obras deste filtro em $sourceName foram ocultadas ou marcadas como lidas."
+                        else -> source?.unsupportedFilterMessage(effectiveFilters, filters.language)
+                            ?: "Nenhuma obra encontrada em $sourceName para este filtro."
+                    }
+                    GenreCarouselSection(
+                        id = config.id,
+                        title = config.title,
+                        genreKey = "all",
+                        items = emptyList(),
+                        emptyMessage = message
+                    )
+                } else null
+            }
+        } else {
+            baseResolved
+        }
+        val resolved = withEmptyStates.map { section ->
             val currentLimit = limits[section.id] ?: section.items.size
             val available = availableById[section.id] ?: section.items.size
             val canAdvance = currentLimit < HOME_CAROUSEL_MAX_LIMIT
-            val hasMore = if (section.isContinueReading) {
+            val hasMore = if (section.emptyMessage != null || section.items.isEmpty()) {
+                false
+            } else if (section.isContinueReading) {
                 canAdvance && available > section.items.size
             } else {
                 canAdvance && section.id !in homeSectionExhausted &&
@@ -349,11 +407,13 @@ class MangaViewModel(
         // renders smoothly without a burst of concurrent network and DB work on startup.
         var failure: String? = null
         var verificationUrl: String? = null
-        for (key in sectionsByKey.keys) {
+        for ((key, sectionsInPool) in sectionsByKey) {
+            val sectionNames = sectionsInPool.joinToString(", ") { it.title }
+            val poolLimit = sectionsInPool.maxOfOrNull { it.itemCount }?.coerceIn(1, 100) ?: 20
             try {
                 val timeoutMs = when (key.sourceId) {
                     "mangadash" -> 15_000L
-                    "mangadex" -> 12_000L
+                    "mangadex" -> 15_000L
                     else -> 10_000L
                 }
                 val catalog = repository.loadCatalog(
@@ -364,13 +424,19 @@ class MangaViewModel(
                     filters = key.filters,
                     allowCachedFallback = !quick.isActive || quick.language == "all",
                     fastHome = !quick.classifications.isActive,
-                    perSourceTimeoutMs = timeoutMs
+                    perSourceTimeoutMs = timeoutMs,
+                    maxItems = poolLimit
                 )
                 if (catalog.verificationUrl != null) {
                     verificationUrl = catalog.verificationUrl
                     failure = "A fonte exige verificação de segurança (CAPTCHA) para carregar as seções."
                 } else if (catalog.warning != null && failure == null) {
-                    failure = "Não foi possível atualizar todas as seções."
+                    val reason = catalog.warning.lineSequence().firstOrNull()?.removePrefix("Consulta incompleta: ")?.trim().orEmpty()
+                    failure = if (reason.isNotBlank()) {
+                        "Não foi possível atualizar \"$sectionNames\": $reason"
+                    } else {
+                        "Não foi possível atualizar \"$sectionNames\"."
+                    }
                 }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (catalog.items.isNotEmpty() || (catalog.warning == null && quick.isActive) || key !in pools) {
@@ -383,8 +449,15 @@ class MangaViewModel(
             } catch (verification: com.example.source.SourceVerificationRequiredException) {
                 verificationUrl = verification.verificationUrl
                 failure = "A fonte exige verificação de segurança (CAPTCHA) para carregar as seções."
-            } catch (_: Exception) {
-                if (failure == null) failure = "Não foi possível atualizar todas as seções."
+            } catch (error: Exception) {
+                if (failure == null) {
+                    val reason = com.example.source.catalogFailureDescription(error).lineSequence().firstOrNull().orEmpty()
+                    failure = if (reason.isNotBlank()) {
+                        "Não foi possível atualizar \"$sectionNames\": $reason."
+                    } else {
+                        "Não foi possível atualizar \"$sectionNames\"."
+                    }
+                }
             }
         }
         homeCatalogSections = buildSections(pools)

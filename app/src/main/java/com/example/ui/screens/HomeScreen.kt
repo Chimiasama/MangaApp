@@ -6,11 +6,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -290,7 +292,7 @@ fun HomeScreen(
         PullToRefreshBox(isRefreshing = state.isLoading, onRefresh = onRefresh, modifier = Modifier.weight(1f)) {
             val hiddenUrls = remember(markedReadUrls, notInterestedUrls) { markedReadUrls + notInterestedUrls }
             val visibleSections = state.sections.mapNotNull { section ->
-                if (hiddenUrls.isEmpty()) section
+                if (hiddenUrls.isEmpty() || section.emptyMessage != null) section
                 else section.copy(items = section.items.filterNot { it.url in hiddenUrls }).takeIf { it.items.isNotEmpty() }
             }
             LazyColumn(Modifier.fillMaxSize().testTag("home_carousels_list"), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -363,31 +365,61 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(section.items, key = { it.url }) { manga ->
-                                val progress = if (section.isContinueReading) progressByUrl[manga.url] else null
-                                val progressFraction = progress?.let { p ->
-                                    if (p.totalPages > 0) ((p.lastPageRead + 1).toFloat() / p.totalPages.toFloat()).coerceIn(0f, 1f) else null
+                        if (section.items.isEmpty() && section.emptyMessage != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .testTag("carousel_empty_${section.id}"),
+                                shape = RoundedCornerShape(12.dp),
+                                tonalElevation = 1.dp,
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FilterAltOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = section.emptyMessage,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                val subtitle = progress?.let { p ->
-                                    if (p.totalPages > 0) "${p.chapterTitle} · ${p.lastPageRead + 1}/${p.totalPages}"
-                                    else p.chapterTitle
+                            }
+                        } else {
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(section.items, key = { it.url }) { manga ->
+                                    val progress = if (section.isContinueReading) progressByUrl[manga.url] else null
+                                    val progressFraction = progress?.let { p ->
+                                        if (p.totalPages > 0) ((p.lastPageRead + 1).toFloat() / p.totalPages.toFloat()).coerceIn(0f, 1f) else null
+                                    }
+                                    val subtitle = progress?.let { p ->
+                                        if (p.totalPages > 0) "${p.chapterTitle} · ${p.lastPageRead + 1}/${p.totalPages}"
+                                        else p.chapterTitle
+                                    }
+                                    val newCount = favoriteUpdateCounts[manga.url] ?: 0
+                                    MangaCard(
+                                        manga = manga,
+                                        onClick = { if (section.isContinueReading) onContinue(manga) else onMangaClick(manga) },
+                                        isFavorite = manga.url in favorites,
+                                        onFavoriteToggle = { onFavoriteToggle(manga) },
+                                        isMarkedRead = manga.url in markedReadUrls,
+                                        onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
+                                        isNotInterested = manga.url in notInterestedUrls,
+                                        onNotInterestedToggle = onNotInterestedToggle?.let { toggle -> { toggle(manga) } },
+                                        badgeText = if (newCount > 0) "+$newCount" else null,
+                                        subtitle = subtitle,
+                                        progressFraction = progressFraction,
+                                        modifier = Modifier.width(135.dp)
+                                    )
                                 }
-                                val newCount = favoriteUpdateCounts[manga.url] ?: 0
-                                MangaCard(
-                                    manga = manga,
-                                    onClick = { if (section.isContinueReading) onContinue(manga) else onMangaClick(manga) },
-                                    isFavorite = manga.url in favorites,
-                                    onFavoriteToggle = { onFavoriteToggle(manga) },
-                                    isMarkedRead = manga.url in markedReadUrls,
-                                    onMarkReadToggle = onMarkReadToggle?.let { toggle -> { toggle(manga) } },
-                                    isNotInterested = manga.url in notInterestedUrls,
-                                    onNotInterestedToggle = onNotInterestedToggle?.let { toggle -> { toggle(manga) } },
-                                    badgeText = if (newCount > 0) "+$newCount" else null,
-                                    subtitle = subtitle,
-                                    progressFraction = progressFraction,
-                                    modifier = Modifier.width(135.dp)
-                                )
                             }
                         }
                     }

@@ -69,7 +69,6 @@ internal class MangaDexRecoveryInterceptor(
                             setRequestProperty(name, request.headers.values(name).joinToString(", "))
                         }
                     }
-                    setRequestProperty("Accept-Encoding", "identity")
                     if (request.header("User-Agent") == null) setRequestProperty("User-Agent", MangaDexConnectionDiagnostic.USER_AGENT)
                     if (request.header("Accept") == null) setRequestProperty("Accept", "application/json")
                 }
@@ -86,7 +85,7 @@ internal class MangaDexRecoveryInterceptor(
                 }.buffer()
                 val body = object : ResponseBody() {
                     override fun contentType() = connection.contentType?.toMediaTypeOrNull()
-                    override fun contentLength() = connection.getHeaderFieldLong("Content-Length", -1)
+                    override fun contentLength() = -1L
                     override fun source() = source
                     override fun close() {
                         try { source.close() } finally { guard.cancel(false); deadline.cancel(false); connection.disconnect() }
@@ -95,7 +94,9 @@ internal class MangaDexRecoveryInterceptor(
                 val builder = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                     .code(code).message(connection.responseMessage.orEmpty()).body(body)
                 connection.headerFields.forEach { (name, values) ->
-                    if (name != null) values.forEach { builder.addHeader(name, it) }
+                    if (name != null && name.lowercase() !in setOf("content-encoding", "content-length")) {
+                        values.forEach { builder.addHeader(name, it) }
+                    }
                 }
                 return builder.build()
             } catch (secondary: Exception) {

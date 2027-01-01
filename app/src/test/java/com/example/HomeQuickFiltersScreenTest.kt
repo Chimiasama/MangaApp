@@ -105,4 +105,41 @@ class HomeQuickFiltersScreenTest {
             assertEquals(HomeQuickFilters("atsumaru", "en"), state.quickFilters)
         }
     }
+
+    @Test fun `empty filtered carousel remains visible with explanatory message`() {
+        val state = HomeUiState(
+            isLoading = false,
+            sections = listOf(
+                com.example.source.GenreCarouselSection(
+                    id = "drama",
+                    title = "Drama",
+                    genreKey = "all",
+                    items = emptyList(),
+                    emptyMessage = "Nenhuma obra encontrada em Mangaflix para este filtro."
+                )
+            )
+        )
+        compose.setContent {
+            MangaReaderTheme {
+                androidx.compose.material3.Surface(
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.background,
+                    contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
+                ) {
+                    HomeScreen(
+                        state = state,
+                        favorites = emptySet(),
+                        availableSources = listOf(source),
+                        onMangaClick = {},
+                        onFavoriteToggle = {},
+                        onMore = {},
+                        onRefresh = {},
+                        markedReadUrls = setOf("https://example.test/already-read")
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("carousel_section_drama").assertExists()
+        compose.onNodeWithTag("carousel_empty_drama").assertExists()
+        compose.onNodeWithText("Nenhuma obra encontrada em Mangaflix para este filtro.").assertExists()
+    }
 }

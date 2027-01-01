@@ -86,6 +86,8 @@ class MangaDexEndpointFallbackInterceptor(
 
             return response
         } catch (transportError: IOException) {
+            // Do not poison the primary cooldown or fire a redundant fallback call after coroutine cancellation/timeout
+            if (chain.call().isCanceled()) throw transportError
             // Reactive failover on network transport failure (SocketTimeout, ConnectException, SSLHandshake, etc.)
             if (effectiveHost == MangaDexEndpointManager.PRIMARY_HOST) {
                 endpointManager.markPrimaryFailure(transportError.message)

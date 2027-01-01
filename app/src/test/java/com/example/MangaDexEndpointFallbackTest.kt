@@ -258,4 +258,29 @@ class MangaDexEndpointFallbackTest {
             assertEquals(listOf("api.mangadex.org"), requestedHosts)
         }
     }
+
+    @Test
+    fun `canceled primary call does not activate fallback cooldown or retry dev host`() {
+        val requestedHosts = mutableListOf<String>()
+        val mockBackend = Interceptor { chain ->
+            requestedHosts.add(chain.request().url.host)
+            chain.call().cancel()
+            throw SocketTimeoutException("Canceled by caller timeout")
+        }
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(MangaDexEndpointFallbackInterceptor(MangaDexEndpointManager))
+            .addInterceptor(mockBackend)
+            .build()
+
+        val request = Request.Builder()
+            .url("https://api.mangadex.org/manga?limit=20")
+            .build()
+
+        assertThrows(IOException::class.java) {
+            client.newCall(request).execute().close()
+        }
+        assertEquals(listOf("api.mangadex.org"), requestedHosts)
+        assertFalse(MangaDexEndpointManager.isFallbackActive())
+    }
 }

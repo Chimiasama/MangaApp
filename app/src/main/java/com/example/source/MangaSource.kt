@@ -54,6 +54,8 @@ interface MangaSource {
     ): List<MangaModel> =
         if (offset == 0) getFilteredCatalog(query, language, yearRange, filters) else emptyList()
 
+    fun unsupportedFilterMessage(filters: CatalogFilters, language: String): String? = null
+
     val filterSupportNote: String get() = "A classificação depende dos dados disponíveis nesta fonte. Dados ausentes não são deduzidos do título."
 
     suspend fun getMangaDetails(mangaUrl: String): MangaModel

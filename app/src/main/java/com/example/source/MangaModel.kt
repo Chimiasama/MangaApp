@@ -32,6 +32,7 @@ data class GenreCarouselSection(
     val isContinueReading: Boolean = false,
     val displayLimit: Int = 0,
     val hasMore: Boolean = false,
-    val isLoadingMore: Boolean = false
+    val isLoadingMore: Boolean = false,
+    val emptyMessage: String? = null
 )
 

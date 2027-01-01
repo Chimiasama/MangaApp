@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.source.CatalogFilters
+import com.example.source.IncludeMode
 import com.example.source.MangaflixSource
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -246,5 +248,75 @@ class MangaflixSourceTest {
         val source = MangaflixSource(fetch = { liveHtml })
         val items = source.getPopularManga("pt-br")
         assertEquals(listOf("Invocador de Demônios do Abismo", "Martial Peak"), items.map { it.title })
+    }
+
+    @Test
+    fun `getFilteredCatalog fetches genre endpoint natively, caches genres, skips adults, and picks canonical id`() = runBlocking {
+        val calls = mutableListOf<String>()
+        val genresJson = """
+            {"data":[
+              {"_id":"686c1ef3a5d3434ba7f1a012","name":"Terror","adult":false},
+              {"_id":"6511e963ae08773cd411c2ac","name":"Horror","adult":false},
+              {"_id":"6511e960ae08773cd411c271","name":"Drama","adult":false},
+              {"_id":"6511e960ae08773cd411c280","name":"Romance","adult":false},
+              {"_id":"651216e7ae08773cd4da63c6","name":"Gastronomia","adult":false},
+              {"_id":"686c08a1a5d3434ba7f0afb5","name":"Zumbi","adult":false}
+            ]}
+        """.trimIndent()
+        val dramaJson = """
+            {"data":[
+              {"_id":"m1","name":"Obra Drama","is_adult":false,"poster":{"default_url":"https://static.mangaflix.net/d.jpg"},"genres":[{"name":"Drama"}]},
+              {"_id":"m2","name":"Obra Drama Romance","is_adult":false,"poster":{"default_url":"https://static.mangaflix.net/dr.jpg"},"genres":[{"name":"Drama"},{"name":"Romance"}]},
+              {"_id":"m3","name":"Obra Adulta","is_adult":true,"poster":{"default_url":"https://static.mangaflix.net/a.jpg"},"genres":[{"name":"Drama"}]}
+            ]}
+        """.trimIndent()
+        val horrorJson = """
+            {"data":[
+              {"_id":"h1","name":"Obra Terror","is_adult":false,"poster":{"default_url":"https://static.mangaflix.net/h.jpg"},"genres":[{"name":"Horror"}]}
+            ]}
+        """.trimIndent()
+        val source = MangaflixSource(fetch = { url ->
+            calls += url
+            when {
+                url.contains("/v1/genres?") -> genresJson
+                url.contains("/v1/genres/6511e960ae08773cd411c271/mangas") -> dramaJson
+                url.contains("/v1/genres/6511e963ae08773cd411c2ac/mangas") -> horrorJson
+                else -> """{"data":[]}"""
+            }
+        })
+
+        assertTrue(source.supportsNativeCatalogFiltering)
+        val drama = source.getFilteredCatalog("", "pt-br", "all", CatalogFilters(included = setOf("genre:drama")))
+        assertEquals(listOf("Obra Drama", "Obra Drama Romance"), drama.map { it.title })
+        assertEquals(listOf("Drama", "Romance"), drama[1].genres)
+
+        // Second query reuses cached /v1/genres and prefers canonical 6511... ID for Horror/Terror
+        val horror = source.getFilteredCatalog("", "pt-br", "all", CatalogFilters(included = setOf("genre:horror")))
+        assertEquals(listOf("Obra Terror"), horror.map { it.title })
+        assertEquals(1, calls.count { it.contains("/v1/genres?") })
+
+        // Combined ALL filters intersect locally using returned genres
+        val dramaRomance = source.getFilteredCatalog(
+            "", "pt-br", "all",
+            CatalogFilters(included = setOf("genre:drama", "genre:romance"), includeMode = IncludeMode.ALL)
+        )
+        assertEquals(listOf("Obra Drama Romance"), dramaRomance.map { it.title })
+
+        // Portuguese synonyms map properly (Gastronomia -> theme:cooking, Zumbi -> theme:zombies)
+        assertEquals(null, source.unsupportedFilterMessage(CatalogFilters(included = setOf("theme:cooking")), "pt-br"))
+        assertEquals(null, source.unsupportedFilterMessage(CatalogFilters(included = setOf("theme:zombies")), "pt-br"))
+
+        // Unsupported categories return empty list and clear explanation
+        val joseiFilter = CatalogFilters(included = setOf("public:josei"))
+        assertTrue(source.getFilteredCatalog("", "pt-br", "all", joseiFilter).isEmpty())
+        assertTrue(source.unsupportedFilterMessage(joseiFilter, "pt-br")?.contains("Josei") == true)
+
+        val statusFilter = CatalogFilters(included = setOf("status:completed"))
+        assertTrue(source.getFilteredCatalog("", "pt-br", "all", statusFilter).isEmpty())
+        assertTrue(source.unsupportedFilterMessage(statusFilter, "pt-br")?.contains("Concluído") == true)
+
+        val exclusionOnly = CatalogFilters(excluded = setOf("genre:horror"))
+        assertTrue(source.getFilteredCatalog("", "pt-br", "all", exclusionOnly).isEmpty())
+        assertTrue(source.unsupportedFilterMessage(exclusionOnly, "pt-br")?.contains("pelo menos um gênero") == true)
     }
 }

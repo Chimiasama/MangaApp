@@ -1,6 +1,8 @@
 package com.example.source
 
 import com.squareup.moshi.Moshi
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -31,9 +33,16 @@ class MangaflixSource(
     override val lang: String get() = "pt-br"
     override val isNsfw: Boolean = false
     override val canAggregateChapters: Boolean = false
-    override val filterSupportNote: String = "Mangaflix fornece mangás e manhwas em português (pt-BR)."
+    override val supportsNativeCatalogFiltering: Boolean = true
+    override val filterSupportNote: String =
+        "Mangaflix fornece mangás e manhwas em português (pt-BR) com filtro nativo por gênero e categoria. Status, origem e alguns temas não são informados na listagem."
+
+    private data class GenreEntry(val id: String, val name: String)
 
     private val jsonAdapter = Moshi.Builder().build().adapter(Map::class.java)
+    private val genresMutex = Mutex()
+    @Volatile private var cachedGenres: List<GenreEntry>? = null
+    @Volatile private var cachedGenreNamesById: Map<String, String> = emptyMap()
 
     @Suppress("UNCHECKED_CAST")
     private fun parseJson(text: String): Map<String, Any?>? = try {
@@ -140,28 +149,164 @@ class MangaflixSource(
         val results = mutableListOf<MangaModel>()
         for (item in works) {
             val work = item as? Map<*, *> ?: continue
-            val rawId = work["_id"]?.toString()?.trim().orEmpty()
-            val name = work["name"]?.toString()?.trim().orEmpty()
-            if (rawId.isBlank() || name.isBlank()) continue
-            if (work["is_novel"] == true || name.endsWith("(Novel)", ignoreCase = true)) continue
-
-            val desc = work["description"]?.toString()?.trim().orEmpty()
-            val posterMap = work["poster"] as? Map<*, *>
-            val poster = posterMap?.get("default_url")?.toString()?.trim().orEmpty()
-
-            results.add(
-                MangaModel(
-                    url = "$baseUrl/br/manga/$rawId",
-                    id = "$id:$rawId",
-                    title = name,
-                    coverUrl = poster,
-                    description = desc,
-                    sourceId = id,
-                    isNsfw = false
-                )
-            )
+            parseApiWork(work)?.let(results::add)
         }
         return results.distinctBy { it.url }
+    }
+
+    private fun parseApiWork(work: Map<*, *>): MangaModel? {
+        val rawId = work["_id"]?.toString()?.trim().orEmpty()
+        val name = work["name"]?.toString()?.trim().orEmpty()
+        if (rawId.isBlank() || name.isBlank()) return null
+        if (work["is_adult"] == true) return null
+        if (work["is_novel"] == true || name.endsWith("(Novel)", ignoreCase = true)) return null
+
+        val desc = work["description"]?.toString()?.trim().orEmpty()
+        val posterMap = work["poster"] as? Map<*, *>
+        val poster = posterMap?.get("default_url")?.toString()?.trim().orEmpty()
+        val genres = parseGenresList(work["genres"] as? List<*>)
+
+        return MangaModel(
+            url = "$baseUrl/br/manga/$rawId",
+            id = "$id:$rawId",
+            title = name,
+            coverUrl = poster,
+            description = desc,
+            genres = genres,
+            sourceId = id,
+            isNsfw = false
+        )
+    }
+
+    private fun parseGenresList(genresList: List<*>?): List<String> {
+        if (genresList == null) return emptyList()
+        val namesById = cachedGenreNamesById
+        val genres = mutableListOf<String>()
+        for (g in genresList) {
+            val gName = when (g) {
+                is Map<*, *> -> g["name"]?.toString()?.trim()
+                is String -> namesById[g.trim()] ?: g.trim().takeUnless { it.matches(HEX_OBJECT_ID) }
+                else -> null
+            }
+            if (!gName.isNullOrBlank()) {
+                genres.add(gName)
+            }
+        }
+        return genres.distinct()
+    }
+
+    private suspend fun ensureGenresLoaded(): List<GenreEntry> {
+        cachedGenres?.let { return it }
+        return genresMutex.withLock {
+            cachedGenres?.let { return@withLock it }
+            val responseText = fetch("$apiUrl/v1/genres?selected_language=pt-br")
+            val parsed = parseJson(responseText) ?: throw IOException("Lista de gêneros indisponível no Mangaflix")
+            val dataList = parsed["data"] as? List<*> ?: return@withLock emptyList()
+            val entries = dataList.mapNotNull { item ->
+                val map = item as? Map<*, *> ?: return@mapNotNull null
+                if (map["adult"] == true) return@mapNotNull null
+                val genreId = map["_id"]?.toString()?.trim().orEmpty()
+                val genreName = map["name"]?.toString()?.trim().orEmpty()
+                if (genreId.isBlank() || genreName.isBlank()) null else GenreEntry(genreId, genreName)
+            }.sortedBy { it.id }
+            cachedGenres = entries
+            cachedGenreNamesById = entries.associate { it.id to it.name }
+            entries
+        }
+    }
+
+    private fun resolveMatchingGenreIds(option: CatalogFilterOption, genres: List<GenreEntry>): List<String> {
+        if (option.group in UNSUPPORTED_FILTER_GROUPS) return emptyList()
+        val targets = (option.aliases + option.label).map(::normalizedClassification).toSet()
+        return genres.filter { normalizedClassification(it.name) in targets }.map { it.id }
+    }
+
+    override fun unsupportedFilterMessage(filters: CatalogFilters, language: String): String? {
+        if (!supportsLanguage(language)) return "A fonte Mangaflix não possui catálogo neste idioma."
+        if (!filters.isActive) return null
+        val includedOptions = (filters.included - filters.excluded).mapNotNull(CatalogTaxonomy.byId::get)
+        if (includedOptions.isEmpty() && filters.excluded.isNotEmpty()) {
+            return "O Mangaflix precisa de pelo menos um gênero incluído para filtrar na listagem."
+        }
+        val genres = cachedGenres ?: run {
+            if (filters.includeMode == IncludeMode.ALL && includedOptions.any { it.group in UNSUPPORTED_FILTER_GROUPS }) {
+                return "O Mangaflix não disponibiliza filtro por status, origem ou classificação na listagem."
+            }
+            return null
+        }
+        val missing = includedOptions.filter { resolveMatchingGenreIds(it, genres).isEmpty() }
+        return when (filters.includeMode) {
+            IncludeMode.ALL -> missing.firstOrNull()?.let {
+                "O Mangaflix não disponibiliza o filtro \"${it.label}\" na listagem."
+            }
+            IncludeMode.ANY -> if (missing.size == includedOptions.size && includedOptions.isNotEmpty()) {
+                "O Mangaflix não disponibiliza esses filtros na listagem."
+            } else null
+        }
+    }
+
+    override suspend fun getFilteredCatalog(
+        query: String,
+        language: String,
+        yearRange: String,
+        filters: CatalogFilters
+    ): List<MangaModel> = getFilteredCatalogPage(query, language, yearRange, filters, limit = 50, offset = 0)
+
+    override suspend fun getFilteredCatalogPage(
+        query: String,
+        language: String,
+        yearRange: String,
+        filters: CatalogFilters,
+        limit: Int,
+        offset: Int
+    ): List<MangaModel> {
+        if (!supportsLanguage(language)) return emptyList()
+        if (!filters.isActive && (yearRange.isBlank() || yearRange == "all")) {
+            return if (offset == 0) getCatalogManga(query, language, yearRange) else emptyList()
+        }
+
+        val genres = ensureGenresLoaded()
+        if (query.isNotBlank()) {
+            return if (offset == 0) searchManga(query, language).filter { filters.matches(it) } else emptyList()
+        }
+
+        val includedOptions = (filters.included - filters.excluded).mapNotNull(CatalogTaxonomy.byId::get)
+        if (includedOptions.isEmpty()) return emptyList()
+
+        val matchedPerOption = includedOptions.map { it to resolveMatchingGenreIds(it, genres) }
+        val pageLimit = limit.coerceIn(1, 100)
+
+        return when (filters.includeMode) {
+            IncludeMode.ALL -> {
+                if (matchedPerOption.any { it.second.isEmpty() }) return emptyList()
+                val primaryGenreId = matchedPerOption.first().second.first()
+                val requestLimit = if (offset == 0 && (includedOptions.size > 1 || filters.excluded.isNotEmpty())) {
+                    maxOf(pageLimit, 100)
+                } else {
+                    pageLimit
+                }
+                fetchGenreMangas(primaryGenreId, requestLimit, offset).filter { filters.matches(it) }
+            }
+            IncludeMode.ANY -> {
+                val targetIds = matchedPerOption.mapNotNull { it.second.firstOrNull() }.distinct().take(3)
+                if (targetIds.isEmpty()) return emptyList()
+                if (offset > 0 && targetIds.size > 1) return emptyList()
+                targetIds.flatMap { genreId ->
+                    fetchGenreMangas(genreId, pageLimit, offset)
+                }.distinctBy { it.url }.filter { filters.matches(it) }
+            }
+        }
+    }
+
+    private suspend fun fetchGenreMangas(genreId: String, limit: Int, offset: Int): List<MangaModel> {
+        val url = "$apiUrl/v1/genres/$genreId/mangas?selected_language=pt-br&offset=$offset&limit=$limit"
+        val responseText = fetch(url)
+        val parsed = parseJson(responseText) ?: return emptyList()
+        val works = parsed["data"] as? List<*> ?: return emptyList()
+        return works.mapNotNull { item ->
+            val work = item as? Map<*, *> ?: return@mapNotNull null
+            parseApiWork(work)
+        }.distinctBy { it.url }
     }
 
     override suspend fun getMangaDetails(mangaUrl: String): MangaModel {
@@ -349,5 +494,14 @@ class MangaflixSource(
             url.startsWith("mangaflix_") -> url.removePrefix("mangaflix_").trim()
             else -> url.substringAfterLast("/").substringBefore("?").trim()
         }
+    }
+
+    companion object {
+        private val HEX_OBJECT_ID = Regex("^[0-9a-fA-F]{24}$")
+        private val UNSUPPORTED_FILTER_GROUPS = setOf(
+            FilterGroup.STATUS,
+            FilterGroup.ORIGIN,
+            FilterGroup.CONTENT_RATING
+        )
     }
 }
