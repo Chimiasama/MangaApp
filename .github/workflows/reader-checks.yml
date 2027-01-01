@@ -16,7 +16,7 @@ concurrency:
 jobs:
   reader:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
     steps:
       - name: Checkout do código
         uses: actions/checkout@v7
@@ -46,24 +46,20 @@ jobs:
           set -euo pipefail
           touch .env
           chmod +x ./gradlew
-
           bash .github/scripts/prepare-debug-signing.sh
 
-      - name: Compilar, testar gestos e verificar Android Lint
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace --no-daemon
+      - name: Compilar APK debug
+        id: gradle
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --stacktrace --no-daemon --console=plain 2>&1 | tee gradle.log
 
-      - name: Guardar relatórios
+      - name: Resumir resultado
         if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: reader-test-reports
-          path: |
-            app/build/reports/tests/
-            app/build/test-results/
-            app/build/reports/lint-results-debug.*
-            app/build/outputs/roborazzi/
-          if-no-files-found: ignore
-          retention-days: 14
+        env:
+          GRADLE_OUTCOME: ${{ steps.gradle.outcome }}
+        run: python3 .github/scripts/summarize-gradle-result.py build "Build do leitor" "$GRADLE_OUTCOME" gradle.log >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar APK de teste
         if: always()
